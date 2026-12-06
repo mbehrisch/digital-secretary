@@ -139,3 +139,29 @@ class Fact(Node):
     statement: str
     thread_id: str | None = None
     source_document_id: str | None = None
+
+
+class Role(StrEnum):
+    OWNER = "owner"  # Michael: everything, including approvals and user admin
+    MEMBER = "member"  # future: up to two more people
+
+
+class Passkey(BaseModel):
+    credential_id: str  # base64url
+    public_key: str  # base64url COSE key
+    sign_count: int = 0
+    label: str = ""
+    created_at: datetime = Field(default_factory=now)
+    last_used_at: datetime | None = None
+
+
+class User(Node):
+    email: str
+    name: str
+    role: Role = Role.MEMBER
+    totp_secret: str | None = None  # fallback factor
+    passkeys: list[Passkey] = Field(default_factory=list)
+    enrol_token_hash: str | None = None  # one-time link to add a passkey
+    enrol_expires_at: datetime | None = None
+    session_version: int = 0  # bump to log out everywhere
+    disabled: bool = False

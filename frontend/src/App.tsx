@@ -1,11 +1,30 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { Enrol, Login } from "./Login";
+import { logout } from "./webauthn";
 
 export const SCREENS = ["Today", "Inbox", "Threads", "Calendar", "Modules"] as const;
 type Screen = (typeof SCREENS)[number];
 
 type Health = { status: string; version: string; store: string };
+type Me = { name: string; email: string; role: string };
 
 export function App() {
+  const [me, setMe] = useState<Me | null | undefined>(undefined);
+  const check = useCallback(() => {
+    fetch("/api/auth/me", { credentials: "same-origin" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then(setMe)
+      .catch(() => setMe(null));
+  }, []);
+  useEffect(check, [check]);
+
+  if (me === undefined) return null;
+  if (window.location.pathname === "/enrol") return <Enrol onLogin={check} />;
+  if (me === null) return <Login onLogin={check} />;
+  return <Shell me={me} onLogout={() => logout().then(() => setMe(null))} />;
+}
+
+function Shell({ me, onLogout }: { me: Me; onLogout: () => void }) {
   const [screen, setScreen] = useState<Screen>("Today");
   const [health, setHealth] = useState<Health | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -30,6 +49,12 @@ export function App() {
             {s}
           </button>
         ))}
+        <div className="nav-foot">
+          <span className="muted">{me.name}</span>
+          <button className="link" onClick={onLogout}>
+            Log out
+          </button>
+        </div>
       </nav>
       <main className="main">
         <h1>{screen}</h1>

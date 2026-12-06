@@ -76,5 +76,5 @@ jobs:
         working-directory: deploy
         run: |
           printf 'SECRETARY_HOST=ci.local\nWIREGUARD_IP=127.0.0.1\nNEXTCLOUD_BACKUP_DIR=/tmp/nc\n' > .env
-          mkdir -p secrets && echo x > secrets/neo4j_password && echo neo4j/x > secrets/neo4j_auth
+          mkdir -p secrets && ./init-secrets.sh
           docker compose config -q

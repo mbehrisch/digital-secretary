@@ -22,6 +22,23 @@ class Settings(BaseSettings):
     neo4j_password: str | None = None  # dev only
     audit_dir: Path = Path("/data/audit")
 
+    # Login
+    host: str = "localhost"  # the name in the browser; also the passkey RP ID
+    session_secret_file: str | None = "/run/secrets/session_secret"  # noqa: S105 (a path)
+    session_secret: str | None = None  # dev and tests only
+    session_hours: int = 12
+    cookie_secure: bool = True
+
+    @property
+    def origin(self) -> str:
+        return f"https://{self.host}"
+
+    def session_key(self) -> str:
+        secret = _read_secret(self.session_secret_file) or self.session_secret
+        if not secret or len(secret) < 32:
+            raise RuntimeError("session secret missing or shorter than 32 characters")
+        return secret
+
     def neo4j_secret(self) -> str:
         secret = _read_secret(self.neo4j_password_file) or self.neo4j_password
         if not secret:

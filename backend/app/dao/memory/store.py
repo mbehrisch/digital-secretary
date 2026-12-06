@@ -22,6 +22,7 @@ from app.domain.models import (
     Node,
     Reference,
     Thread,
+    User,
     now,
 )
 
@@ -173,6 +174,10 @@ class DraftDAO(_MemoryDAO[Draft], base.DraftDAO):
     model = Draft
 
 
+class UserDAO(_MemoryDAO[User], base.UserDAO):
+    model = User
+
+
 class FactDAO(_MemoryDAO[Fact], base.FactDAO):
     model = Fact
 
@@ -200,6 +205,7 @@ class MemoryUnitOfWork(base.UnitOfWork):
         self.contacts = ContactDAO(self._work)
         self.drafts = DraftDAO(self._work)
         self.facts = FactDAO(self._work)
+        self.users = UserDAO(self._work)
 
     def commit(self) -> None:
         self._db.data = copy.deepcopy(self._work)

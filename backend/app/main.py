@@ -7,9 +7,13 @@ from fastapi import Depends, FastAPI, HTTPException
 
 from app import __version__
 from app.audit import AuditLog
+from app.auth.routes import current_user
+from app.auth.routes import router as auth_router
+from app.auth.service import AuthService
+from app.auth.session import Signer
 from app.config import Settings, get_settings
 from app.dao.base import NotFound, UnitOfWork
-from app.domain.models import Thread
+from app.domain.models import Thread, User
 
 
 def build_store(settings: Settings):
@@ -31,6 +35,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def lifespan(app: FastAPI):
         app.state.db = build_store(settings)
         app.state.audit = AuditLog(settings.audit_dir)
+        app.state.settings = settings
+        app.state.signer = Signer(settings.session_key())
+        app.state.auth = AuthService(rp_id=settings.host, origin=settings.origin)
         yield
         close = getattr(app.state.db, "close", None)
         if close:
@@ -51,14 +58,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def health() -> dict:
         return {"status": "ok", "version": __version__, "store": settings.store}
 
-    # Read-only until login lands in M1; the stack is only reachable over the VPN.
+    app.include_router(auth_router)
+
     @app.get("/api/threads", response_model=list[Thread])
-    def list_threads(module: str | None = None, uow=Depends(uow_factory)) -> list[Thread]:
+    def list_threads(
+        module: str | None = None,
+        uow=Depends(uow_factory),
+        user: User = Depends(current_user),
+    ) -> list[Thread]:
         with uow() as u:
             return u.threads.list(module=module) if module else u.threads.list()
 
     @app.get("/api/threads/{thread_id}", response_model=Thread)
-    def get_thread(thread_id: str, uow=Depends(uow_factory)) -> Thread:
+    def get_thread(
+        thread_id: str, uow=Depends(uow_factory), user: User = Depends(current_user)
+    ) -> Thread:
         with uow() as u:
             try:
                 return u.threads.get(thread_id)

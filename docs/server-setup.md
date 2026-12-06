@@ -46,7 +46,24 @@ docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt ./secretary-r
 
 Then `https://secretary.home.arpa` opens without a warning, on the VPN only.
 
-## 5. Nightly backup
+## 5. Create your account
+
+```sh
+docker compose exec backend python -m app.cli create-owner --email you@example.nl --name Michael
+```
+
+It prints two things:
+
+- a one-time link (valid 24 hours). Open it on your laptop over the VPN and
+  create a passkey. For the phone, make a second link with
+  `python -m app.cli enrol-link --email you@example.nl` and open it there.
+- an `otpauth://` line for the fallback code. Add it to an authenticator app,
+  or keep it on paper in a safe place, then clear the terminal.
+
+Accounts can only be created this way, never from the web app. "Log out
+everywhere" in the app invalidates every open session.
+
+## 6. Nightly backup
 
 ```sh
 sudo cp deploy/backup/secretary-backup.{service,timer} /etc/systemd/system/
@@ -61,7 +78,7 @@ Nextcloud runs on this host, set `NEXTCLOUD_OCC` (for example
 `docker exec -u www-data nextcloud php occ`) and `NEXTCLOUD_SCAN_PATH` so the
 files show up in Nextcloud right away. Keeps 30 days by default.
 
-## 6. Restore test (M1 gate, then every quarter)
+## 7. Restore test (M1 gate, then every quarter)
 
 ```sh
 deploy/backup/restore.sh 2026-12-06
@@ -70,7 +87,7 @@ deploy/backup/restore.sh 2026-12-06
 Checks the checksums, loads the dump, restores the audit log and starts the
 stack. Tested on 6 Dec 2026: a thread deleted after the backup came back.
 
-## 7. Gmail (M2)
+## 8. Gmail (M2)
 
 The worker reads only messages with the `secretary/*` labels, through the Gmail
 API with the read-only scope.

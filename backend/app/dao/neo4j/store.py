@@ -25,6 +25,7 @@ from app.domain.models import (
     Node,
     Reference,
     Thread,
+    User,
     now,
 )
 
@@ -35,11 +36,12 @@ def _to_props(obj: Node) -> dict[str, Any]:
     model = type(obj)
     rels = REL_FIELDS.get(model, {})
     props: dict[str, Any] = {}
+    as_json = obj.model_dump(mode="json")
     for key, value in obj.model_dump().items():
         if key in rels:
             continue
         if key in JSON_FIELDS.get(model, set()):
-            value = json.dumps(value, sort_keys=True)
+            value = json.dumps(as_json[key], sort_keys=True)
         elif isinstance(value, Enum):
             value = value.value
         if value is not None:
@@ -180,6 +182,10 @@ class DraftDAO(_Neo4jDAO[Draft], base.DraftDAO):
     model = Draft
 
 
+class UserDAO(_Neo4jDAO[User], base.UserDAO):
+    model = User
+
+
 class FactDAO(_Neo4jDAO[Fact], base.FactDAO):
     model = Fact
 
@@ -216,6 +222,7 @@ class Neo4jUnitOfWork(base.UnitOfWork):
         self.contacts = ContactDAO(self._tx)
         self.drafts = DraftDAO(self._tx)
         self.facts = FactDAO(self._tx)
+        self.users = UserDAO(self._tx)
 
     def commit(self) -> None:
         self._tx.commit()

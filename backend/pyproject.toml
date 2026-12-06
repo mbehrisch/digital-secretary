@@ -9,6 +9,9 @@ dependencies = [
   "pydantic>=2.8",
   "pydantic-settings>=2.4",
   "neo4j>=5.23",
+  "webauthn>=2.2",
+  "pyotp>=2.9",
+  "itsdangerous>=2.2",
 ]
 
 [project.optional-dependencies]

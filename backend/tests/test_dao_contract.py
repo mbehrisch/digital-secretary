@@ -209,3 +209,27 @@ def test_drafts_and_facts_hang_on_threads(db):
         assert [d.subject for d in uow.drafts.list(thread_id=th.id)] == ["Bezwaar"]
         fact = uow.facts.list(thread_id=th.id)[0]
         assert fact.source_document_id == doc.id
+
+
+def test_users_with_passkeys(db):
+    from app.domain.models import Passkey, Role, User
+
+    with db.uow() as uow:
+        u = uow.users.create(
+            User(
+                email="michael@example.nl",
+                name="Michael",
+                role=Role.OWNER,
+                passkeys=[Passkey(credential_id="abc", public_key="pk", label="laptop")],
+            )
+        )
+        uow.users.create(User(email="other@example.nl", name="Other", enrol_token_hash="h1"))
+        uow.commit()
+    with db.uow() as uow:
+        got = uow.users.find_by_email(" Michael@Example.nl ")
+        assert got.id == u.id and got.role is Role.OWNER
+        assert got.passkeys[0].label == "laptop"
+        assert got.passkeys[0].created_at == u.passkeys[0].created_at
+        assert uow.users.find_by_credential("abc").id == u.id
+        assert uow.users.find_by_credential("zzz") is None
+        assert uow.users.find_by_enrol_token_hash("h1").email == "other@example.nl"

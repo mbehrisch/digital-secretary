@@ -17,9 +17,10 @@ The product requirements and the build plan are in `docs/`.
 
 ## Status
 
-Milestone M0 done, M1 in progress: stack, DAO with Neo4j, audit log, nightly
-backup and restore. Login (passkey + TOTP) is next; until then the API is
-read-only and the stack is only reachable over WireGuard.
+M0 done. M1 built: Compose stack on the WireGuard address, DAO with Neo4j,
+audit log, nightly backup and restore (tested), login with passkeys and a TOTP
+fallback (accounts are created from the command line). Next: M1 sign-off on the
+real server, then M2 intake.
 
 ## Development
 

@@ -28,7 +28,9 @@ services:
       SECRETARY_NEO4J_URI: bolt://neo4j:7687
       SECRETARY_NEO4J_PASSWORD_FILE: /run/secrets/neo4j_password
       SECRETARY_AUDIT_DIR: /data/audit
-    secrets: [neo4j_password]
+      SECRETARY_HOST: ${SECRETARY_HOST}
+      SECRETARY_SESSION_SECRET_FILE: /run/secrets/session_secret
+    secrets: [neo4j_password, session_secret]
     volumes:
       - audit:/data/audit
     read_only: true
@@ -69,6 +71,8 @@ services:
     networks: [internal]
 
 secrets:
+  session_secret:
+    file: ./secrets/session_secret
   neo4j_password:
     file: ./secrets/neo4j_password
   neo4j_auth:

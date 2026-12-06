@@ -21,6 +21,7 @@ from app.domain.models import (
     Node,
     Reference,
     Thread,
+    User,
 )
 
 T = TypeVar("T", bound=Node)
@@ -109,6 +110,23 @@ class FactDAO(NodeDAO[Fact]):
     pass
 
 
+class UserDAO(NodeDAO[User]):
+    # A handful of users at most, so lookups scan in Python and every store
+    # gets them for free.
+    def find_by_email(self, email: str) -> User | None:
+        email = email.strip().lower()
+        return next((u for u in self.list() if u.email.lower() == email), None)
+
+    def find_by_credential(self, credential_id: str) -> User | None:
+        return next(
+            (u for u in self.list() if any(p.credential_id == credential_id for p in u.passkeys)),
+            None,
+        )
+
+    def find_by_enrol_token_hash(self, token_hash: str) -> User | None:
+        return next((u for u in self.list() if u.enrol_token_hash == token_hash), None)
+
+
 class UnitOfWork(ABC):
     """One transaction across all DAOs.
 
@@ -128,6 +146,7 @@ class UnitOfWork(ABC):
     contacts: ContactDAO
     drafts: DraftDAO
     facts: FactDAO
+    users: UserDAO
 
     @abstractmethod
     def commit(self) -> None: ...

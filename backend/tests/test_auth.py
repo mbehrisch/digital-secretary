@@ -1,0 +1,138 @@
+import pyotp
+import pytest
+from fastapi.testclient import TestClient
+
+from app.auth.service import create_user
+from app.config import Settings
+from app.domain.models import Role, Thread
+from app.main import create_app
+from tests.authenticator import SoftPasskey
+
+ORIGIN = "https://secretary.test"
+
+
+@pytest.fixture
+def app(tmp_path):
+    settings = Settings(
+        store="memory",
+        audit_dir=tmp_path,
+        host="secretary.test",
+        session_secret="x" * 40,
+        cookie_secure=False,
+    )
+    return create_app(settings)
+
+
+@pytest.fixture
+def client(app):
+    with TestClient(app) as c:
+        yield c
+
+
+def _owner(app):
+    with app.state.db.uow() as u:
+        user, token, uri = create_user(u, "Michael@Example.nl", "Michael", Role.OWNER)
+        u.commit()
+    return user, token, uri
+
+
+def _enrol(client, token, key):
+    opts = client.post("/api/auth/enrol/options", json={"token": token}).json()
+    return client.post(
+        "/api/auth/enrol/verify",
+        json={"token": token, "credential": key.create(opts), "label": "laptop"},
+    )
+
+
+def test_api_needs_login(client):
+    assert client.get("/api/threads").status_code == 401
+    assert client.get("/api/auth/me").status_code == 401
+
+
+def test_passkey_enrol_then_login(app, client):
+    _, token, _ = _owner(app)
+    key = SoftPasskey("secretary.test", ORIGIN)
+    r = _enrol(client, token, key)
+    assert r.status_code == 200, r.text
+    assert r.json()["passkeys"] == 1
+    assert client.get("/api/auth/me").json()["email"] == "michael@example.nl"
+
+    # the enrolment link works once only
+    assert client.post("/api/auth/enrol/options", json={"token": token}).status_code == 401
+
+    client.post("/api/auth/logout")
+    client.cookies.clear()
+    assert client.get("/api/threads").status_code == 401
+
+    opts = client.post("/api/auth/login/options").json()
+    r = client.post("/api/auth/login/verify", json={"credential": key.get(opts)})
+    assert r.status_code == 200, r.text
+    with app.state.db.uow() as u:
+        u.threads.create(Thread(title="Triplex taxes 2026", module="taxes"))
+        u.commit()
+    assert [t["title"] for t in client.get("/api/threads").json()] == ["Triplex taxes 2026"]
+
+
+def test_passkey_from_wrong_origin_is_refused(app, client):
+    _, token, _ = _owner(app)
+    key = SoftPasskey("secretary.test", "https://evil.example")
+    assert _enrol(client, token, key).status_code == 401
+
+
+def test_replayed_login_is_refused(app, client):
+    _, token, _ = _owner(app)
+    key = SoftPasskey("secretary.test", ORIGIN)
+    _enrol(client, token, key)
+    client.cookies.clear()
+    opts = client.post("/api/auth/login/options").json()
+    cred = key.get(opts)
+    assert client.post("/api/auth/login/verify", json={"credential": cred}).status_code == 200
+    # same signed response again, with a fresh challenge cookie
+    client.post("/api/auth/login/options")
+    assert client.post("/api/auth/login/verify", json={"credential": cred}).status_code == 401
+
+
+def test_unknown_passkey_is_refused(client):
+    opts = client.post("/api/auth/login/options").json()
+    cred = SoftPasskey("secretary.test", ORIGIN).get(opts)
+    assert client.post("/api/auth/login/verify", json={"credential": cred}).status_code == 401
+
+
+def test_totp_fallback_and_lockout(app, client):
+    _, _, uri = _owner(app)
+    totp = pyotp.parse_uri(uri)
+    ok = client.post(
+        "/api/auth/login/totp", json={"email": "michael@example.nl", "code": totp.now()}
+    )
+    assert ok.status_code == 200
+    client.cookies.clear()
+    for _ in range(5):
+        bad = client.post(
+            "/api/auth/login/totp", json={"email": "michael@example.nl", "code": "000000"}
+        )
+        assert bad.status_code == 401
+    locked = client.post(
+        "/api/auth/login/totp", json={"email": "michael@example.nl", "code": totp.now()}
+    )
+    assert locked.status_code == 401
+    assert "Too many" in locked.json()["detail"]
+
+
+def test_logout_everywhere_invalidates_old_cookies(app, client):
+    _, _, uri = _owner(app)
+    code = pyotp.parse_uri(uri).now()
+    client.post("/api/auth/login/totp", json={"email": "michael@example.nl", "code": code})
+    old = dict(client.cookies)
+    assert client.post("/api/auth/logout-everywhere").status_code == 204
+    client.cookies.update(old)
+    assert client.get("/api/auth/me").status_code == 401
+
+
+def test_cross_site_post_is_refused(client):
+    r = client.post("/api/auth/login/options", headers={"origin": "https://evil.example"})
+    assert r.status_code == 403
+
+
+def test_tampered_session_cookie_is_refused(client):
+    client.cookies.set("secretary_session", "not-a-valid-token", path="/api")
+    assert client.get("/api/auth/me").status_code == 401

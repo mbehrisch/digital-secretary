@@ -1,0 +1,68 @@
+"""Admin commands, run on the server:
+
+  docker compose exec backend python -m app.cli create-owner --email m@x.nl --name Michael
+  docker compose exec backend python -m app.cli enrol-link --email m@x.nl
+  docker compose exec backend python -m app.cli list-users
+
+Accounts are only ever created here, never through the web app.
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+
+from app.audit import AuditLog
+from app.auth.service import create_user, new_enrol_token
+from app.config import get_settings
+from app.domain.models import Role
+from app.main import build_store
+
+
+def main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(prog="app.cli")
+    sub = p.add_subparsers(dest="cmd", required=True)
+    for name in ("create-owner", "create-member"):
+        c = sub.add_parser(name)
+        c.add_argument("--email", required=True)
+        c.add_argument("--name", required=True)
+    e = sub.add_parser("enrol-link", help="new one-time link to add a passkey")
+    e.add_argument("--email", required=True)
+    sub.add_parser("list-users")
+    args = p.parse_args(argv)
+
+    settings = get_settings()
+    db = build_store(settings)
+    audit = AuditLog(settings.audit_dir)
+    link = f"{settings.origin}/enrol#"
+    with db.uow() as u:
+        if args.cmd in ("create-owner", "create-member"):
+            role = Role.OWNER if args.cmd == "create-owner" else Role.MEMBER
+            if role is Role.OWNER and any(x.role is Role.OWNER for x in u.users.list()):
+                print("an owner exists already", file=sys.stderr)
+                return 1
+            user, token, totp_uri = create_user(u, args.email, args.name, role)
+            u.commit()
+            audit.write("cli", "user.create", user.id, role=role.value)
+            print(f"Created {user.email} ({role.value}).")
+            print(f"Passkey link, valid 24 hours, open it on the device:\n  {link}{token}")
+            print("Fallback code: add this to an authenticator app (keep it offline):")
+            print(f"  {totp_uri}")
+        elif args.cmd == "enrol-link":
+            user = u.users.find_by_email(args.email)
+            if not user:
+                print("no such user", file=sys.stderr)
+                return 1
+            user, token = new_enrol_token(user)
+            u.users.update(user)
+            u.commit()
+            audit.write("cli", "user.enrol_link", user.id)
+            print(f"Passkey link, valid 24 hours:\n  {link}{token}")
+        else:
+            for x in u.users.list():
+                print(f"{x.email}\t{x.role.value}\t{len(x.passkeys)} passkey(s)")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
