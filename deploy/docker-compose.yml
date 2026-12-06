@@ -1,0 +1,85 @@
+name: secretary
+
+services:
+  caddy:
+    build: ../frontend
+    image: secretary-frontend:${SECRETARY_VERSION:-dev}
+    restart: unless-stopped
+    environment:
+      SECRETARY_HOST: ${SECRETARY_HOST:?set SECRETARY_HOST in deploy/.env}
+    ports:
+      # Bind only to the server's WireGuard address: nothing listens on the public interface.
+      - "${WIREGUARD_IP:?set WIREGUARD_IP in deploy/.env}:443:443"
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks: [edge, internal]
+
+  backend:
+    build: ../backend
+    image: secretary-backend:${SECRETARY_VERSION:-dev}
+    restart: unless-stopped
+    environment:
+      SECRETARY_ENV: prod
+      SECRETARY_STORE: neo4j
+      SECRETARY_NEO4J_URI: bolt://neo4j:7687
+      SECRETARY_NEO4J_PASSWORD_FILE: /run/secrets/neo4j_password
+      SECRETARY_AUDIT_DIR: /data/audit
+    secrets: [neo4j_password]
+    volumes:
+      - audit:/data/audit
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    depends_on:
+      neo4j:
+        condition: service_healthy
+    networks: [internal]
+
+  worker:
+    build: ../worker
+    image: secretary-worker:${SECRETARY_VERSION:-dev}
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    networks: [internal]
+
+  neo4j:
+    image: neo4j:5-community
+    restart: unless-stopped
+    environment:
+      NEO4J_AUTH_FILE: /run/secrets/neo4j_auth
+      NEO4J_server_memory_heap_max__size: 1G
+      NEO4J_server_memory_pagecache_size: 512M
+    secrets: [neo4j_auth]
+    volumes:
+      - neo4j_data:/data
+      - ${SECRETARY_BACKUP_STAGING:-/var/backups/secretary}:/backups
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:7474 >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+    networks: [internal]
+
+secrets:
+  neo4j_password:
+    file: ./secrets/neo4j_password
+  neo4j_auth:
+    file: ./secrets/neo4j_auth  # "neo4j/<same password>"
+
+volumes:
+  caddy_data:
+  neo4j_data:
+  audit:
+
+networks:
+  edge:
+  internal:
+    internal: true  # no internet from backend/worker/neo4j until M2 needs the API

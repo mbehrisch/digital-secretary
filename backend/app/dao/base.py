@@ -1,0 +1,142 @@
+"""DAO interfaces: one per node type. Callers (API, worker, Claude tools, modules)
+only ever use these interfaces and domain objects. Swapping Neo4j for another
+store means writing a new implementation that passes tests/test_dao_contract.py.
+"""
+
+from __future__ import annotations
+
+from abc import ABC, abstractmethod
+from datetime import date
+from typing import Generic, TypeVar
+
+from app.domain.models import (
+    Contact,
+    Deadline,
+    DeadlineStatus,
+    Document,
+    Draft,
+    Entity,
+    Fact,
+    Item,
+    Node,
+    Reference,
+    Thread,
+)
+
+T = TypeVar("T", bound=Node)
+
+
+class NotFound(LookupError):
+    pass
+
+
+class NodeDAO(ABC, Generic[T]):
+    @abstractmethod
+    def create(self, obj: T) -> T: ...
+
+    @abstractmethod
+    def get(self, id: str) -> T:
+        """Raises NotFound."""
+
+    @abstractmethod
+    def update(self, obj: T) -> T:
+        """Replaces all fields of an existing node. Raises NotFound."""
+
+    @abstractmethod
+    def delete(self, id: str) -> None:
+        """Removes the node and its relationships. Raises NotFound."""
+
+    @abstractmethod
+    def list(self, **filters: object) -> list[T]:
+        """Equality filters on fields, e.g. list(status="open", thread_id=x).
+        Ordered by created_at, oldest first."""
+
+
+class EntityDAO(NodeDAO[Entity]):
+    pass
+
+
+class ThreadDAO(NodeDAO[Thread]):
+    @abstractmethod
+    def add_contact(self, thread_id: str, contact_id: str) -> None: ...
+
+    @abstractmethod
+    def contacts(self, thread_id: str) -> list[Contact]: ...
+
+
+class ItemDAO(NodeDAO[Item]):
+    pass
+
+
+class DocumentDAO(NodeDAO[Document]):
+    @abstractmethod
+    def find_by_sha256(self, sha256: str) -> Document | None:
+        """Used to skip a file that was already imported."""
+
+    @abstractmethod
+    def for_thread(self, thread_id: str) -> list[Document]:
+        """Documents whose item is in the thread."""
+
+
+class ReferenceDAO(NodeDAO[Reference]):
+    @abstractmethod
+    def find(self, kind: str, value: str) -> Reference | None: ...
+
+    @abstractmethod
+    def link_document(self, reference_id: str, document_id: str) -> None: ...
+
+    @abstractmethod
+    def documents(self, reference_id: str) -> list[Document]: ...
+
+
+class DeadlineDAO(NodeDAO[Deadline]):
+    @abstractmethod
+    def due_between(
+        self, start: date, end: date, status: DeadlineStatus | None = DeadlineStatus.OPEN
+    ) -> list[Deadline]:
+        """Inclusive range, ordered by due date. status=None returns all."""
+
+
+class ContactDAO(NodeDAO[Contact]):
+    pass
+
+
+class DraftDAO(NodeDAO[Draft]):
+    pass
+
+
+class FactDAO(NodeDAO[Fact]):
+    pass
+
+
+class UnitOfWork(ABC):
+    """One transaction across all DAOs.
+
+    with uow_factory() as uow:
+        thread = uow.threads.create(Thread(...))
+        uow.commit()
+
+    Leaving the block without commit() rolls back.
+    """
+
+    entities: EntityDAO
+    threads: ThreadDAO
+    items: ItemDAO
+    documents: DocumentDAO
+    references: ReferenceDAO
+    deadlines: DeadlineDAO
+    contacts: ContactDAO
+    drafts: DraftDAO
+    facts: FactDAO
+
+    @abstractmethod
+    def commit(self) -> None: ...
+
+    @abstractmethod
+    def rollback(self) -> None: ...
+
+    def __enter__(self) -> UnitOfWork:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self.rollback()

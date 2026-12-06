@@ -1,0 +1,32 @@
+# Only reachable over WireGuard: docker-compose binds port 443 to the server's
+# WireGuard address. Passkeys need HTTPS with a trusted certificate, so Caddy
+# signs one with its own local CA ("tls internal"). Install that root
+# certificate once on each device (see docs/server-setup.md).
+{
+	admin off
+}
+
+{$SECRETARY_HOST} {
+	tls internal
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		Content-Security-Policy "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+		-Server
+	}
+
+	handle /api/* {
+		reverse_proxy backend:8000
+	}
+
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+}

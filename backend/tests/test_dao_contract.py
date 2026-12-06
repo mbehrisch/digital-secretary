@@ -1,0 +1,211 @@
+"""Contract every DAO implementation must pass. The `db` fixture runs each test
+against the in-memory store and, when NEO4J_TEST_URI is set, against Neo4j."""
+
+from datetime import date
+
+import pytest
+
+from app.dao.base import NotFound
+from app.domain.models import (
+    Contact,
+    Deadline,
+    DeadlineStatus,
+    Document,
+    Draft,
+    Entity,
+    Fact,
+    Item,
+    ItemSource,
+    ItemStatus,
+    Reference,
+    Thread,
+    ThreadStatus,
+)
+
+
+def _seed(db):
+    with db.uow() as uow:
+        ent = uow.entities.create(Entity(name="Triplex Analytics B.V."))
+        th = uow.threads.create(
+            Thread(title="Triplex taxes 2026", module="taxes", entity_id=ent.id)
+        )
+        item = uow.items.create(
+            Item(source=ItemSource.UPLOAD, title="Aanslag VPB", thread_id=th.id)
+        )
+        doc = uow.documents.create(
+            Document(
+                filename="aanslag.pdf",
+                storage_path="/secretary/2026/aanslag.pdf",
+                sha256="abc123",
+                item_id=item.id,
+                doc_date=date(2026, 11, 20),
+                cover_sheet={"sender": "Belastingdienst", "amounts": [1200.5]},
+            )
+        )
+        uow.commit()
+    return ent, th, item, doc
+
+
+def test_create_get_roundtrip(db):
+    ent, th, item, doc = _seed(db)
+    with db.uow() as uow:
+        got = uow.documents.get(doc.id)
+        assert got.cover_sheet == {"sender": "Belastingdienst", "amounts": [1200.5]}
+        assert got.doc_date == date(2026, 11, 20)
+        assert got.item_id == item.id
+        assert got.created_at == doc.created_at
+        t = uow.threads.get(th.id)
+        assert t.entity_id == ent.id
+        assert t.status is ThreadStatus.OPEN
+
+
+def test_get_missing_raises(db):
+    with db.uow() as uow, pytest.raises(NotFound):
+        uow.threads.get("nope")
+
+
+def test_create_with_missing_relationship_target_raises(db):
+    with db.uow() as uow, pytest.raises(NotFound):
+        uow.items.create(Item(source=ItemSource.GMAIL, title="x", thread_id="missing"))
+
+
+def test_duplicate_id_rejected(db):
+    _, th, _, _ = _seed(db)
+    with db.uow() as uow, pytest.raises(ValueError):
+        uow.threads.create(Thread(id=th.id, title="again", module="taxes"))
+
+
+def test_rollback_without_commit(db):
+    with db.uow() as uow:
+        uow.threads.create(Thread(title="never saved", module="taxes"))
+    with db.uow() as uow:
+        assert uow.threads.list() == []
+
+
+def test_update_changes_fields_and_relationships(db):
+    _, th, item, _ = _seed(db)
+    with db.uow() as uow:
+        other = uow.threads.create(Thread(title="Payroll 2026", module="taxes"))
+        moved = item.model_copy(update={"thread_id": other.id, "status": ItemStatus.ACCEPTED})
+        saved = uow.items.update(moved)
+        assert saved.updated_at >= item.updated_at
+        uow.commit()
+    with db.uow() as uow:
+        got = uow.items.get(item.id)
+        assert got.thread_id == other.id
+        assert got.status is ItemStatus.ACCEPTED
+        assert uow.items.list(thread_id=th.id) == []
+
+
+def test_update_can_clear_relationship(db):
+    _, _, item, _ = _seed(db)
+    with db.uow() as uow:
+        uow.items.update(item.model_copy(update={"thread_id": None}))
+        uow.commit()
+    with db.uow() as uow:
+        assert uow.items.get(item.id).thread_id is None
+        assert [i.id for i in uow.items.list(thread_id=None)] == [item.id]
+
+
+def test_update_missing_raises(db):
+    with db.uow() as uow, pytest.raises(NotFound):
+        uow.threads.update(Thread(title="ghost", module="taxes"))
+
+
+def test_list_filters(db):
+    _seed(db)
+    with db.uow() as uow:
+        uow.threads.create(Thread(title="Closed one", module="taxes", status=ThreadStatus.CLOSED))
+        uow.threads.create(Thread(title="Invoice 12", module="invoicing"))
+        uow.commit()
+    with db.uow() as uow:
+        assert [t.title for t in uow.threads.list(module="taxes")] == [
+            "Triplex taxes 2026",
+            "Closed one",
+        ]
+        assert [t.title for t in uow.threads.list(status=ThreadStatus.CLOSED)] == ["Closed one"]
+        assert len(uow.threads.list()) == 3
+
+
+def test_delete_detaches(db):
+    _, th, item, _ = _seed(db)
+    with db.uow() as uow:
+        uow.threads.delete(th.id)
+        uow.commit()
+    with db.uow() as uow:
+        with pytest.raises(NotFound):
+            uow.threads.get(th.id)
+        assert uow.items.get(item.id).thread_id is None
+        with pytest.raises(NotFound):
+            uow.threads.delete(th.id)
+
+
+def test_documents_by_hash_and_thread(db):
+    _, th, _, doc = _seed(db)
+    with db.uow() as uow:
+        assert uow.documents.find_by_sha256("abc123").id == doc.id
+        assert uow.documents.find_by_sha256("zzz") is None
+        assert [d.id for d in uow.documents.for_thread(th.id)] == [doc.id]
+
+
+def test_references_link_documents(db):
+    _, _, _, doc = _seed(db)
+    with db.uow() as uow:
+        ref = uow.references.create(Reference(kind="rsin", value="123456789", label="Triplex"))
+        uow.references.link_document(ref.id, doc.id)
+        uow.references.link_document(ref.id, doc.id)  # idempotent
+        with pytest.raises(NotFound):
+            uow.references.link_document(ref.id, "missing")
+        uow.commit()
+    with db.uow() as uow:
+        assert uow.references.find("rsin", "123456789").id == ref.id
+        assert uow.references.find("rsin", "000") is None
+        assert [d.id for d in uow.references.documents(ref.id)] == [doc.id]
+
+
+def test_deadlines_due_between(db):
+    _, th, _, doc = _seed(db)
+    with db.uow() as uow:
+        uow.deadlines.create(
+            Deadline(
+                title="Pay VPB", due=date(2026, 12, 31), thread_id=th.id, source_document_id=doc.id
+            )
+        )
+        uow.deadlines.create(Deadline(title="Object", due=date(2026, 12, 15), thread_id=th.id))
+        uow.deadlines.create(
+            Deadline(title="Old", due=date(2026, 12, 1), status=DeadlineStatus.DONE)
+        )
+        uow.deadlines.create(Deadline(title="Next year", due=date(2027, 2, 1)))
+        uow.commit()
+    with db.uow() as uow:
+        dec = uow.deadlines.due_between(date(2026, 12, 1), date(2026, 12, 31))
+        assert [d.title for d in dec] == ["Object", "Pay VPB"]
+        assert dec[1].source_document_id == doc.id
+        everything = uow.deadlines.due_between(date(2026, 12, 1), date(2026, 12, 31), status=None)
+        assert [d.title for d in everything] == ["Old", "Object", "Pay VPB"]
+
+
+def test_thread_contacts(db):
+    _, th, _, _ = _seed(db)
+    with db.uow() as uow:
+        c = uow.contacts.create(Contact(name="Inspecteur", organisation="Belastingdienst"))
+        uow.threads.add_contact(th.id, c.id)
+        uow.commit()
+    with db.uow() as uow:
+        assert [x.name for x in uow.threads.contacts(th.id)] == ["Inspecteur"]
+
+
+def test_drafts_and_facts_hang_on_threads(db):
+    _, th, _, doc = _seed(db)
+    with db.uow() as uow:
+        uow.drafts.create(Draft(thread_id=th.id, subject="Bezwaar", body="Geachte..."))
+        uow.facts.create(
+            Fact(
+                statement="VPB 2025 assessed at 1200.50", thread_id=th.id, source_document_id=doc.id
+            )
+        )
+        uow.commit()
+    with db.uow() as uow:
+        assert [d.subject for d in uow.drafts.list(thread_id=th.id)] == ["Bezwaar"]
+        fact = uow.facts.list(thread_id=th.id)[0]
+        assert fact.source_document_id == doc.id

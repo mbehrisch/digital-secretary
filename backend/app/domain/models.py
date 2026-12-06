@@ -1,0 +1,141 @@
+"""Domain objects. These go in and out of the DAO layer; nothing above the DAO
+knows about Neo4j, Cypher or any other storage detail."""
+
+from __future__ import annotations
+
+from datetime import UTC, date, datetime
+from enum import StrEnum
+from uuid import uuid4
+
+from pydantic import BaseModel, Field
+
+
+def new_id() -> str:
+    return uuid4().hex
+
+
+def now() -> datetime:
+    return datetime.now(UTC)
+
+
+class Node(BaseModel):
+    id: str = Field(default_factory=new_id)
+    created_at: datetime = Field(default_factory=now)
+    updated_at: datetime = Field(default_factory=now)
+
+
+class Entity(Node):
+    """A company or person the secretary works for, e.g. Triplex Analytics B.V."""
+
+    name: str
+    kind: str = "company"  # company | person
+
+
+class ThreadStatus(StrEnum):
+    OPEN = "open"
+    WAITING = "waiting"  # waiting on someone else
+    CLOSED = "closed"
+
+
+class Thread(Node):
+    title: str
+    module: str  # e.g. "taxes"
+    entity_id: str | None = None
+    status: ThreadStatus = ThreadStatus.OPEN
+    template: str | None = None  # module thread template, e.g. "annual-return"
+    summary: str = ""
+
+
+class ItemSource(StrEnum):
+    UPLOAD = "upload"
+    FOLDER = "folder"
+    GMAIL = "gmail"
+
+
+class ItemStatus(StrEnum):
+    NEW = "new"  # just arrived
+    PROCESSING = "processing"  # worker is reading it
+    PROPOSED = "proposed"  # cover sheet ready, waiting for acceptance in the Inbox
+    ACCEPTED = "accepted"
+    REJECTED = "rejected"
+    FAILED = "failed"
+
+
+class Item(Node):
+    """Anything that landed in an inbox: one upload, one file, one email."""
+
+    source: ItemSource
+    title: str
+    status: ItemStatus = ItemStatus.NEW
+    received_at: datetime = Field(default_factory=now)
+    thread_id: str | None = None
+    proposed_module: str | None = None
+    proposed_thread_id: str | None = None
+    error: str | None = None
+
+
+class Document(Node):
+    filename: str
+    storage_path: str  # path in Nextcloud; originals never live in the graph
+    sha256: str
+    mime_type: str = "application/pdf"
+    doc_type: str | None = None  # module document type, e.g. "taxes.assessment"
+    sender: str | None = None
+    doc_date: date | None = None
+    cover_sheet: dict = Field(default_factory=dict)  # structured extraction output
+    item_id: str | None = None
+
+
+class Reference(Node):
+    """An identifier that ties documents together: tax number, case number, IBAN…"""
+
+    kind: str  # e.g. "rsin", "case-number", "payment-reference"
+    value: str
+    label: str = ""
+
+
+class DeadlineStatus(StrEnum):
+    OPEN = "open"
+    DONE = "done"
+    CANCELLED = "cancelled"
+
+
+class Deadline(Node):
+    title: str
+    due: date
+    thread_id: str | None = None
+    status: DeadlineStatus = DeadlineStatus.OPEN
+    source_document_id: str | None = None  # the letter that set it
+
+
+class Contact(Node):
+    name: str
+    organisation: str = ""
+    email: str = ""
+    phone: str = ""
+    notes: str = ""
+
+
+class DraftStatus(StrEnum):
+    DRAFT = "draft"
+    APPROVED = "approved"
+    EXPORTED = "exported"  # handed to Michael to send himself; the app never sends
+    DISCARDED = "discarded"
+
+
+class Draft(Node):
+    thread_id: str
+    subject: str
+    body: str
+    status: DraftStatus = DraftStatus.DRAFT
+    model: str | None = None
+    prompt_version: str | None = None
+    approved_by: str | None = None
+
+
+class Fact(Node):
+    """Something learned that should be remembered, with where it came from."""
+
+    statement: str
+    thread_id: str | None = None
+    source_document_id: str | None = None

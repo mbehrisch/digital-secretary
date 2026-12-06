@@ -1,0 +1,80 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      neo4j:
+        image: neo4j:5-community
+        env:
+          NEO4J_AUTH: neo4j/test-password
+        ports: ["7687:7687"]
+        options: >-
+          --health-cmd "wget -qO- http://localhost:7474 || exit 1"
+          --health-interval 10s --health-timeout 5s --health-retries 30
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv venv && uv pip install -e '.[dev]'
+      - run: uv run ruff check . && uv run ruff format --check .
+      - name: Tests (DAO contract runs against the in-memory store and Neo4j)
+        run: uv run pytest -q
+        env:
+          NEO4J_TEST_URI: bolt://localhost:7687
+
+  worker:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: worker
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv venv && uv pip install -e '.[dev]'
+      - run: uv run ruff check . && uv run ruff format --check .
+      - run: uv run pytest -q
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+
+  images:
+    needs: [backend, worker, frontend]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build images
+        run: |
+          docker build -t secretary-backend:ci backend
+          docker build -t secretary-worker:ci worker
+          docker build -t secretary-frontend:ci frontend
+      - name: Check the compose file
+        working-directory: deploy
+        run: |
+          printf 'SECRETARY_HOST=ci.local\nWIREGUARD_IP=127.0.0.1\nNEXTCLOUD_BACKUP_DIR=/tmp/nc\n' > .env
+          mkdir -p secrets && echo x > secrets/neo4j_password && echo neo4j/x > secrets/neo4j_auth
+          docker compose config -q
