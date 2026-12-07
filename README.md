@@ -28,11 +28,11 @@ real server, then M2 intake.
 
 | Target | What |
 |---|---|
-| `make install` | Dev dependencies for backend, worker and frontend |
+| `make install` | Dev dependencies for backend, worker and frontend; skipped when `pyproject.toml` and `package-lock.json` have not changed |
 | `make lint` / `make fmt` | Ruff and TypeScript checks / format and autofix Python |
 | `make test` | All tests (set `NEO4J_TEST_URI` for the Neo4j DAO tests) |
 | `make check` | Lint and test, like CI |
-| `make dev` | Backend and frontend together, Ctrl-C stops both |
+| `make dev` | Runs `make install`, then backend and frontend together; Ctrl-C stops both |
 | `make dev-backend` | API with reload on :8000 |
 | `make dev-frontend` | Vite dev server, proxies `/api` to :8000 |
 

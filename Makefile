@@ -16,10 +16,15 @@ help: ## List the targets
 ## ---- development ----
 
 .PHONY: install
-install: ## Install dev dependencies (backend, worker, frontend)
-	cd backend && uv venv -q --allow-existing && uv pip install -q -e '.[dev]'
-	cd worker && uv venv -q --allow-existing && uv pip install -q -e '.[dev]'
+install: backend/.venv/.installed worker/.venv/.installed frontend/node_modules/.installed ## Install dev dependencies (skipped when nothing changed)
+
+%/.venv/.installed: %/pyproject.toml
+	cd $* && uv venv -q --allow-existing && uv pip install -q -e '.[dev]'
+	touch $@
+
+frontend/node_modules/.installed: frontend/package-lock.json
 	cd frontend && npm ci
+	touch $@
 
 .PHONY: lint
 lint: ## Ruff and TypeScript checks
@@ -42,7 +47,7 @@ test: ## Run all tests (set NEO4J_TEST_URI for the Neo4j DAO tests)
 check: lint test ## Lint and test, like CI
 
 .PHONY: dev
-dev: ## Run backend and frontend together (Ctrl-C stops both)
+dev: install ## Install if needed, then run backend and frontend together (Ctrl-C stops both)
 	$(MAKE) --no-print-directory -j2 dev-backend dev-frontend
 
 .PHONY: dev-backend
