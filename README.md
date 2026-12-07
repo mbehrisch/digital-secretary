@@ -24,6 +24,12 @@ real server, then M2 intake.
 
 ## Development
 
+`make help` lists the targets: `make install`, `make check`, `make dev-backend`,
+`make dev-frontend`. On the server, `make update` pulls main, rebuilds, backs up
+and restarts on the new version (`BACKUP=0` skips the backup).
+
+By hand:
+
 ```sh
 cd backend && uv venv && uv pip install -e '.[dev]' && uv run pytest
 # with a Neo4j running: NEO4J_TEST_URI=bolt://localhost:7687 uv run pytest
