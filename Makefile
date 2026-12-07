@@ -47,13 +47,15 @@ test: ## Run all tests (set NEO4J_TEST_URI for the Neo4j DAO tests)
 check: lint test ## Lint and test, like CI
 
 .PHONY: dev
-dev: install ## Install if needed, then run backend and frontend together (Ctrl-C stops both)
-	$(MAKE) --no-print-directory -j2 dev-backend dev-frontend
+dev: install ## Install if needed, run backend and frontend together (checks ports; Ctrl-C or either failing stops both)
+	scripts/dev.sh
 
 .PHONY: dev-backend
-dev-backend: ## Run the API with reload on :8000
-	mkdir -p /tmp/secretary-audit
-	cd backend && SECRETARY_AUDIT_DIR=/tmp/secretary-audit uv run uvicorn app.main:app --reload
+dev-backend: | backend/.env.dev ## Run the API with reload on :8000 (settings from backend/.env.dev)
+	cd backend && set -a && source .env.dev && set +a && uv run uvicorn app.main:app --reload
+
+backend/.env.dev:
+	cp backend/.env.dev.example $@
 
 .PHONY: dev-frontend
 dev-frontend: ## Run the Vite dev server (proxies /api to :8000)

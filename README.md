@@ -32,7 +32,7 @@ real server, then M2 intake.
 | `make lint` / `make fmt` | Ruff and TypeScript checks / format and autofix Python |
 | `make test` | All tests (set `NEO4J_TEST_URI` for the Neo4j DAO tests) |
 | `make check` | Lint and test, like CI |
-| `make dev` | Runs `make install`, then backend and frontend together; Ctrl-C stops both |
+| `make dev` | Runs `make install`, checks ports and Neo4j, runs backend and frontend, waits until the API is healthy through the proxy (else stops both); Ctrl-C or either exiting stops both. Other ports: `DEV_API_PORT=8001 make dev` |
 | `make dev-backend` | API with reload on :8000 |
 | `make dev-frontend` | Vite dev server, proxies `/api` to :8000 |
 
@@ -44,6 +44,20 @@ cd backend && uv venv && uv pip install -e '.[dev]' && uv run pytest
 cd frontend && npm ci && npm run dev    # proxies /api to localhost:8000
 cd backend && SECRETARY_AUDIT_DIR=/tmp/audit uv run uvicorn app.main:app --reload
 ```
+
+Your account (once, while `make dev` runs), then open the printed enrol link:
+
+```sh
+cd backend && set -a && source .env.dev && set +a && uv run python -m app.cli create-owner --email you@example.nl --name Michael
+```
+
+`set -a` and `source` are bash. In fish, wrap it in bash:
+
+```fish
+cd backend; bash -c 'set -a; source .env.dev; set +a; uv run python -m app.cli create-owner --email you@example.nl --name Michael'
+```
+
+The `make` targets work from any shell; the Makefile runs bash itself.
 
 ## Running the server
 

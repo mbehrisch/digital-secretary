@@ -1,0 +1,2 @@
+# LF everywhere, also on checkouts with core.autocrlf=true (WSL, Windows).
+* text=auto eol=lf
