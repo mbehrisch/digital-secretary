@@ -41,6 +41,10 @@ test: ## Run all tests (set NEO4J_TEST_URI for the Neo4j DAO tests)
 .PHONY: check
 check: lint test ## Lint and test, like CI
 
+.PHONY: dev
+dev: ## Run backend and frontend together (Ctrl-C stops both)
+	$(MAKE) --no-print-directory -j2 dev-backend dev-frontend
+
 .PHONY: dev-backend
 dev-backend: ## Run the API with reload on :8000
 	mkdir -p /tmp/secretary-audit
