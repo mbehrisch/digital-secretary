@@ -37,4 +37,4 @@ Everything above `backend/app/dao/` talks to DAO interfaces and domain objects
 only. All Cypher lives in `backend/app/dao/neo4j/queries.py`. A new database
 means a new implementation that passes `tests/test_dao_contract.py`.
 
-Server setup: [docs/server-setup.md](docs/server-setup.md).
+Server setup: [docs/server-setup.md](docs/server-setup.md). Local development and the agreed decisions: [CLAUDE.md](CLAUDE.md).

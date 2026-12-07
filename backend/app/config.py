@@ -28,10 +28,13 @@ class Settings(BaseSettings):
     session_secret: str | None = None  # dev and tests only
     session_hours: int = 12
     cookie_secure: bool = True
+    # Only for local development without Caddy, e.g. http://localhost:5173
+    # (browsers allow passkeys on plain http://localhost).
+    dev_origin: str | None = None
 
     @property
     def origin(self) -> str:
-        return f"https://{self.host}"
+        return self.dev_origin or f"https://{self.host}"
 
     def session_key(self) -> str:
         secret = _read_secret(self.session_secret_file) or self.session_secret
