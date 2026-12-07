@@ -24,9 +24,16 @@ real server, then M2 intake.
 
 ## Development
 
-`make help` lists the targets: `make install`, `make check`, `make dev-backend`,
-`make dev-frontend`. On the server, `make update` pulls main, rebuilds, backs up
-and restarts on the new version (`BACKUP=0` skips the backup).
+`make help` lists all targets.
+
+| Target | What |
+|---|---|
+| `make install` | Dev dependencies for backend, worker and frontend |
+| `make lint` / `make fmt` | Ruff and TypeScript checks / format and autofix Python |
+| `make test` | All tests (set `NEO4J_TEST_URI` for the Neo4j DAO tests) |
+| `make check` | Lint and test, like CI |
+| `make dev-backend` | API with reload on :8000 |
+| `make dev-frontend` | Vite dev server, proxies `/api` to :8000 |
 
 By hand:
 
@@ -36,6 +43,31 @@ cd backend && uv venv && uv pip install -e '.[dev]' && uv run pytest
 cd frontend && npm ci && npm run dev    # proxies /api to localhost:8000
 cd backend && SECRETARY_AUDIT_DIR=/tmp/audit uv run uvicorn app.main:app --reload
 ```
+
+## Running the server
+
+From the checkout on the server, after the setup in
+[docs/server-setup.md](docs/server-setup.md):
+
+| Target | What |
+|---|---|
+| `make secrets` | Create `deploy/secrets/` (once) |
+| `make build` / `make up` | Build the images tagged with the git version / start the stack |
+| `make down` / `make restart` | Stop (volumes are kept) / restart all services |
+| `make ps` / `make logs S=backend` | Status / follow logs, optionally of one service |
+| `make backup` | Run the backup now |
+| `make restore DATE=YYYY-MM-DD` | Restore a backup |
+| `make update` | Update to the latest `main` (below) |
+
+`make update`:
+
+1. Stops if the checkout has uncommitted changes to tracked files.
+2. Pulls `main` (fast-forward only).
+3. Builds the images, tagged with `git describe`.
+4. Pulls the latest Neo4j image.
+5. If the stack is running, backs it up first. This stops Neo4j for about a
+   minute; `make update BACKUP=0` skips it.
+6. Starts the new version, deletes unused images, shows the status and version.
 
 ## The DAO rule
 
