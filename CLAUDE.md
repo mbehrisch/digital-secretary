@@ -44,6 +44,7 @@ calendar and drafts replies. At most three users; Michael is the Owner.
 - Build plan (milestones and acceptance checks): https://claude.ai/artifact/GntXcnmm54s1KcP7o5ZqPF
 - UI mockups: https://claude.ai/artifact/FRmX68SfEGH2MSQKGnjXmb
 - Server setup: `docs/server-setup.md`
+- User guide (screens, sign-offs, parallel run): `docs/user-guide.md`
 
 Milestones, each closed by a check Michael signs off:
 
@@ -59,7 +60,7 @@ Milestones, each closed by a check Michael signs off:
 ### Now, next, future
 
 - **Now:** M2 gate run with real letters on Michael's laptop; M1, M3 and M4 sign-off.
-- **Next:** M5 hardening (single-claim reader, cost view, error pages), then
+- **Next:** M5 hardening (budget on Today, error references and the reading score are in), then
   the four-week parallel run.
 - **Future:** invoicing, simple CRM, budget and projections, company admin
   modules; more users and roles; thread chat with DAO-only tools.
