@@ -1,11 +1,20 @@
-# Taxes and government. M2 reads id, name, description and doc_types; the rest
-# of the module contract (thread templates, skills, actions, calendar rules)
-# arrives with the loader in M4.
+# Taxes and government. The module contract is described in backend/app/modules.py.
+# Calendar rules are switched on per entity on the Modules screen. The due dates
+# are the standard Dutch ones without an extension (uitstel); check them against
+# your own situation before relying on them.
 id: taxes
 name: Taxes and government
 description: >-
   Letters from the Belastingdienst, KvK, the municipality and other government
   bodies: assessments, reminders, requests for information, payroll and VAT returns.
+reader_hints: >-
+  Dutch tax vocabulary: aanslag (assessment), voorlopige aanslag (provisional),
+  definitieve aanslag (final), aangifte (return), loonheffingen (payroll taxes),
+  omzetbelasting or btw (VAT), vennootschapsbelasting or vpb (corporate tax),
+  inkomstenbelasting or ib (income tax), bezwaar (objection; six weeks from the
+  date on the letter), uitstel (extension), betalingskenmerk (payment reference,
+  16 digits), aanslagnummer and RSIN/loonheffingennummer (references to keep).
+  "Dagtekening" is the date of the letter; deadlines often count from it.
 doc_types:
   - id: taxes.assessment
     name: Assessment (aanslag)
@@ -31,3 +40,59 @@ doc_types:
   - id: taxes.other
     name: Other government letter
     description: Any other letter from a government body
+
+calendar_rules:
+  - id: taxes.payroll-return
+    name: Payroll tax return (loonheffingen)
+    title: "Payroll tax return {period} ({entity})"
+    repeat: monthly
+    due: { months_after_end: 1, day: last }
+    description: Return and payment by the last day of the month after the period.
+  - id: taxes.vat-return
+    name: VAT return (btw), quarterly
+    title: "VAT return {period} ({entity})"
+    repeat: quarterly
+    due: { months_after_end: 1, day: last }
+    description: Return and payment by the last day of the month after the quarter.
+  - id: taxes.corporate-tax-return
+    name: Corporate tax return (vpb)
+    title: "Corporate tax return {period} ({entity})"
+    repeat: yearly
+    due: { months_after_end: 6, day: 1 }
+    description: Due 1 June after the financial year, unless an extension was granted.
+  - id: taxes.income-tax-return
+    name: Income tax return (ib)
+    title: "Income tax return {period} ({entity})"
+    repeat: yearly
+    due: { months_after_end: 5, day: 1 }
+    for_kinds: [person]
+    description: Due 1 May after the calendar year, unless an extension was granted.
+
+thread_templates:
+  - id: taxes.objection
+    name: Objection to a decision (bezwaar)
+    title: "Objection {year} ({entity})"
+    doc_types: [taxes.assessment, taxes.decision, taxes.fine]
+    checklist:
+      - Note the date on the letter (dagtekening); the objection is due six weeks later
+      - File the objection, pro forma if the grounds are not ready
+      - Ask for a postponement of payment (uitstel van betaling) if needed
+      - Send the grounds by the date the tax office gives
+      - File the decision on the objection in this thread
+  - id: taxes.annual-return
+    name: Annual return
+    title: "Corporate tax {year} ({entity})"
+    doc_types: [taxes.assessment, taxes.reminder]
+    checklist:
+      - Annual accounts ready
+      - Return prepared and checked
+      - Return filed; keep the confirmation
+      - Provisional and final assessments checked against the return
+  - id: taxes.information-request
+    name: Request for information
+    title: "Information request {year} ({entity})"
+    doc_types: [taxes.information-request]
+    checklist:
+      - List what is asked and by when
+      - Gather the documents
+      - Answer before the deadline, or ask for more time

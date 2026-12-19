@@ -29,6 +29,7 @@ class Entity(Node):
 
     name: str
     kind: str = "company"  # company | person
+    calendar_rules: list[str] = Field(default_factory=list)  # enabled rule ids, "taxes.vat-return"
 
 
 class ThreadStatus(StrEnum):
@@ -37,13 +38,19 @@ class ThreadStatus(StrEnum):
     CLOSED = "closed"
 
 
+class ChecklistItem(BaseModel):
+    text: str
+    done: bool = False
+
+
 class Thread(Node):
     title: str
     module: str  # e.g. "taxes"
     entity_id: str | None = None
     status: ThreadStatus = ThreadStatus.OPEN
-    template: str | None = None  # module thread template, e.g. "annual-return"
+    template: str | None = None  # module thread template, e.g. "taxes.objection"
     summary: str = ""
+    checklist: list[ChecklistItem] = Field(default_factory=list)
 
 
 class ItemSource(StrEnum):
@@ -121,6 +128,7 @@ class Deadline(Node):
     thread_id: str | None = None
     status: DeadlineStatus = DeadlineStatus.OPEN
     source_document_id: str | None = None  # the letter that set it
+    rule_key: str | None = None  # set when a calendar rule made it: rule, entity, period
 
 
 class Contact(Node):

@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
+from app import rules
 from app.api.deps import PROTECTED, audit, current_user, get_or_404, modules, uow
 from app.audit import AuditLog
 from app.dao.base import UnitOfWork
 from app.domain.models import (
+    ChecklistItem,
     Contact,
     Deadline,
     Document,
@@ -20,7 +22,7 @@ from app.domain.models import (
     ThreadStatus,
     User,
 )
-from app.modules import Module
+from app.modules import Module, calendar_rules, thread_template
 
 router = APIRouter(prefix="/api", tags=["threads"], dependencies=PROTECTED)
 
@@ -30,6 +32,7 @@ class ThreadCreate(BaseModel):
     module: str
     entity_id: str | None = None
     summary: str = ""
+    template: str | None = None  # a module thread template; its checklist is copied in
 
 
 class ThreadPatch(BaseModel):
@@ -37,6 +40,7 @@ class ThreadPatch(BaseModel):
     status: ThreadStatus | None = None
     summary: str | None = None
     entity_id: str | None = None
+    checklist: list[ChecklistItem] | None = Field(default=None, max_length=50)
 
 
 class ThreadSummary(BaseModel):
@@ -97,7 +101,13 @@ def create_thread(
         raise HTTPException(422, f"unknown module {body.module}")
     if body.entity_id:
         get_or_404(u.entities.get, body.entity_id, "entity")
-    t = u.threads.create(Thread(**body.model_dump()))
+    checklist: list[ChecklistItem] = []
+    if body.template:
+        tpl = thread_template(mods, body.template)
+        if tpl is None or not tpl.id.startswith(body.module + "."):
+            raise HTTPException(422, f"no template {body.template} in module {body.module}")
+        checklist = [ChecklistItem(text=x) for x in tpl.checklist]
+    t = u.threads.create(Thread(**body.model_dump(), checklist=checklist))
     u.commit()
     log.write(user.id, "thread.create", t.id, title=t.title)
     return t
@@ -127,6 +137,8 @@ def patch_thread(
 ) -> Thread:
     t = get_or_404(u.threads.get, thread_id, "thread")
     changes = body.model_dump(exclude_unset=True)
+    if "checklist" in changes:
+        changes["checklist"] = body.checklist or []
     if changes.get("entity_id"):
         get_or_404(u.entities.get, changes["entity_id"], "entity")
     t = u.threads.update(t.model_copy(update=changes))
@@ -143,3 +155,38 @@ def list_entities(u: UnitOfWork = Depends(uow)) -> list[Entity]:
 @router.get("/modules", response_model=list[Module])
 def list_modules(mods: tuple[Module, ...] = Depends(modules)) -> list[Module]:
     return list(mods)
+
+
+class EntityRules(BaseModel):
+    calendar_rules: list[str] = Field(max_length=50)
+
+
+class RulesApplied(BaseModel):
+    entity: Entity
+    deadlines_made: list[Deadline]
+
+
+@router.put("/entities/{entity_id}/rules", response_model=RulesApplied)
+def set_entity_rules(
+    entity_id: str,
+    body: EntityRules,
+    request: Request,
+    u: UnitOfWork = Depends(uow),
+    log: AuditLog = Depends(audit),
+    user: User = Depends(current_user),
+    mods: tuple[Module, ...] = Depends(modules),
+) -> RulesApplied:
+    """Switch calendar rules on or off for an entity, and make the deadlines due
+    soon. Switching a rule off keeps the deadlines it made; cancel them by hand."""
+    ent = get_or_404(u.entities.get, entity_id, "entity")
+    known = calendar_rules(mods)
+    wanted = list(dict.fromkeys(body.calendar_rules))
+    if unknown := [r for r in wanted if r not in known]:
+        raise HTTPException(422, f"unknown calendar rules: {', '.join(unknown)}")
+    if wrong := [r for r in wanted if ent.kind not in known[r].for_kinds]:
+        raise HTTPException(422, f"not for a {ent.kind}: {', '.join(wrong)}")
+    ent = u.entities.update(ent.model_copy(update={"calendar_rules": wanted}))
+    made = rules.apply(u, mods, request.app.state.settings.today())
+    u.commit()
+    log.write(user.id, "entity.rules", ent.id, rules=wanted, made=len(made))
+    return RulesApplied(entity=ent, deadlines_made=made)

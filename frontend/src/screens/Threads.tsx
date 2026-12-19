@@ -116,7 +116,22 @@ function NewThread(props: {
   const [title, setTitle] = useState("");
   const [module, setModule] = useState(props.modules[0]?.id ?? "general");
   const [entityId, setEntityId] = useState("");
+  const [template, setTemplate] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const templates = props.modules.find((m) => m.id === module)?.thread_templates ?? [];
+  const pickTemplate = (id: string) => {
+    setTemplate(id);
+    const t = templates.find((x) => x.id === id);
+    if (t?.title && !title.trim()) {
+      const entity = props.entities.find((e) => e.id === entityId)?.name ?? "";
+      setTitle(
+        t.title
+          .replace("{entity}", entity)
+          .replace("{year}", String(new Date().getFullYear()))
+          .replace(/\s*\(\)\s*$/, ""),
+      );
+    }
+  };
   return (
     <form
       className="card grid2"
@@ -128,6 +143,7 @@ function NewThread(props: {
               title,
               module,
               entity_id: entityId || null,
+              template: template || null,
             }),
           );
         } catch (err) {
@@ -141,7 +157,13 @@ function NewThread(props: {
       </label>
       <label>
         Module
-        <select value={module} onChange={(e) => setModule(e.target.value)}>
+        <select
+          value={module}
+          onChange={(e) => {
+            setModule(e.target.value);
+            setTemplate("");
+          }}
+        >
           {props.modules.map((m) => (
             <option key={m.id} value={m.id}>
               {m.name}
@@ -160,6 +182,19 @@ function NewThread(props: {
           ))}
         </select>
       </label>
+      {templates.length > 0 && (
+        <label className="span2">
+          Template
+          <select value={template} onChange={(e) => pickTemplate(e.target.value)}>
+            <option value="">None</option>
+            {templates.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name} ({t.checklist.length} steps)
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       {error && <p className="error span2">{error}</p>}
       <div className="span2">
         <button className="btn pri" type="submit" disabled={!title.trim()}>
@@ -179,14 +214,15 @@ export function ThreadView({ id, go }: { id: string; go: (path: string) => void 
   if (!detail.data) return null;
   const { thread, items, documents, deadlines, drafts, contacts, facts } = detail.data;
 
-  const setStatus = async (status: ThreadStatus) => {
+  const save = async (changes: Partial<Thread>) => {
     try {
-      await api.patch(`/api/threads/${id}`, { status });
+      await api.patch(`/api/threads/${id}`, changes);
       detail.reload();
     } catch (e) {
       setError((e as Error).message);
     }
   };
+  const setStatus = (status: ThreadStatus) => save({ status });
 
   const timeline: Entry[] = [
     ...items.map((i) => ({
@@ -267,6 +303,36 @@ export function ThreadView({ id, go }: { id: string; go: (path: string) => void 
           </section>
         </div>
         <aside className="stack side">
+          {thread.checklist.length > 0 && (
+            <section className="card" aria-labelledby="h-steps">
+              <h2 id="h-steps">
+                Steps{" "}
+                <span className="muted small">
+                  {thread.checklist.filter((c) => c.done).length} of {thread.checklist.length}
+                </span>
+              </h2>
+              <ul className="plain">
+                {thread.checklist.map((c, i) => (
+                  <li key={i}>
+                    <label className="check">
+                      <input
+                        type="checkbox"
+                        checked={c.done}
+                        onChange={(e) =>
+                          save({
+                            checklist: thread.checklist.map((x, j) =>
+                              j === i ? { ...x, done: e.target.checked } : x,
+                            ),
+                          })
+                        }
+                      />
+                      <span className={c.done ? "done" : ""}>{c.text}</span>
+                    </label>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           <section className="card" aria-labelledby="h-deadlines">
             <h2 id="h-deadlines">Deadlines</h2>
             {deadlines.length === 0 && <p className="muted">None.</p>}

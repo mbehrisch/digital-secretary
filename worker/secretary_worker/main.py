@@ -1,4 +1,4 @@
-"""Worker entry point: the intake sources and the reader in one loop.
+"""Worker entry point: intake sources, calendar rules, drafter and reader in one loop.
 
 python -m secretary_worker.main
 """
@@ -11,15 +11,18 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
+from app import rules
 from app.audit import AuditLog
 from app.dao.factory import build_store
 from app.files import LocalFileStore
 from app.modules import load_modules
 
 from secretary_worker.config import WorkerSettings
+from secretary_worker.drafter import Drafter
 from secretary_worker.model import SecretaryModel
 from secretary_worker.pipeline import Reader
 
+RULES_SECONDS = 6 * 3600  # a new period's deadline appears within hours of its turn
 HEARTBEAT = Path("/tmp/worker-heartbeat")  # noqa: S108 (container-local)
 log = logging.getLogger("secretary.worker")
 
@@ -67,14 +70,12 @@ class Worker:
             self.db,
             files,
             build_model(settings),
-            load_modules(settings.modules_dir),
+            load_modules(settings.modules_dir),  # cached: the same tuple as self.modules
             audit,
             max_attempts=settings.max_attempts,
             monthly_budget_usd=settings.monthly_budget_usd,
             timezone=settings.timezone,
         )
-        from secretary_worker.drafter import Drafter
-
         self.drafter = Drafter(
             self.db,
             files,
@@ -83,7 +84,9 @@ class Worker:
             monthly_budget_usd=settings.monthly_budget_usd,
             timezone=settings.timezone,
         )
-        self.jobs: list[Every] = []
+        self.modules = load_modules(settings.modules_dir)
+        self.audit = audit
+        self.jobs: list[Every] = [Every(RULES_SECONDS, self.apply_rules, "calendar rules")]
         if settings.watch_dir:
             from secretary_worker.folder import FolderSource
 
@@ -94,6 +97,14 @@ class Worker:
 
             gmail = GmailSource.from_settings(self.db, files, audit, settings)
             self.jobs.append(Every(settings.gmail_seconds, gmail.poll, "gmail"))
+
+    def apply_rules(self) -> None:
+        """Make the recurring deadlines that come due within the horizon."""
+        with self.db.uow() as u:
+            made = rules.apply(u, self.modules, self.settings.today())
+            u.commit()
+        for d in made:
+            self.audit.write("worker", "deadline.from_rule", d.id, rule=d.rule_key)
 
     def stop(self, *_: object) -> None:
         self.running = False

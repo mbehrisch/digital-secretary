@@ -53,14 +53,14 @@ Milestones, each closed by a check Michael signs off:
 | M1 | Foundation: stack, passkey login, DAO, audit log, backup | built; sign-off = login with a passkey and a restore test on the real machine |
 | M2 | Intake and reading: drop zone, folder, Gmail, Claude cover sheets | built; gate = 18 of 20 real past letters read right (needs the API key and Michael's letters, on his machine) |
 | M3 | Threads, calendar (with ICS feed), drafts and approvals, Today screen | built; sign-off = one real matter from letter to exported reply |
-| M4 | Taxes and government module, module manifest loader | next |
+| M4 | Taxes and government module, module manifest loader | built; sign-off = Michael checks the taxes rules (due dates) and templates, switches on the rules per company |
 | M5 | Hardening, cost budget, four-week parallel run, go-live | |
 
 ### Now, next, future
 
-- **Now:** M2 gate run with real letters on Michael's laptop; M1 and M3 sign-off.
-- **Next:** M4 manifest loader (thread templates, calendar rules) and the taxes
-  module; then M5 hardening and the parallel run.
+- **Now:** M2 gate run with real letters on Michael's laptop; M1, M3 and M4 sign-off.
+- **Next:** M5 hardening (single-claim reader, cost view, error pages), then
+  the four-week parallel run.
 - **Future:** invoicing, simple CRM, budget and projections, company admin
   modules; more users and roles; thread chat with DAO-only tools.
 
@@ -84,6 +84,11 @@ with what was left on purpose.
   as .eml/.txt. Editing withdraws approval. There is no send path.
 - **Calendar** (`backend/app/calendar.py`): deadlines in Europe/Amsterdam days;
   private ICS feed by a hashed token (`POST /api/calendar/feed` makes a new one).
+- **Modules** (`backend/app/modules.py`, `modules/<id>/manifest.yaml`): doc
+  types, reader hints, thread templates (checklists) and calendar rules.
+  Rules are switched on per entity (Modules screen); `app/rules.py` makes the
+  deadlines ahead (worker every 6 hours, and at once when switched on), once
+  per rule, entity and period (`Deadline.rule_key`).
 - **Models** (`worker/secretary_worker/model.py`): `ClaudeModel` for real,
   `FakeModel` for dev and tests (`SECRETARY_MODEL=fake`). Prompts are versioned
   files in `worker/secretary_worker/prompts/`; bump the version on any change.

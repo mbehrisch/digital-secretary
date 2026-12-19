@@ -87,6 +87,8 @@ def context_text(req: ReadRequest) -> str:
     lines = [f"Today is {req.today.isoformat()}.", "", "Modules and their document types:"]
     for m in req.modules:
         lines.append(f"- {m.id}: {m.name}. {m.description}")
+        if m.reader_hints:
+            lines.append(f"  Hints: {' '.join(m.reader_hints.split())}")
         lines += [f"  - {dt.id}: {dt.name}. {dt.description}" for dt in m.doc_types]
     lines += ["", "Companies and persons (entity):"]
     lines += [f"- {e}" for e in req.entities] or ["- (none registered)"]

@@ -153,3 +153,8 @@ def test_draft_off_schema_is_an_error():
     with pytest.raises(ModelError, match="schema") as e:
         ClaudeModel(FakeClient(response('{"subject": 1}'))).draft(draft_request())
     assert e.value.usage.cost_usd > 0
+
+
+def test_reader_hints_go_into_the_context(request_):
+    text = context_text(request_)
+    assert "Hints: Dutch tax vocabulary" in text

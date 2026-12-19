@@ -6,7 +6,12 @@ export type DeadlineKind = "payment" | "response" | "filing" | "objection" | "ot
 
 export type ExtractedReference = { kind: string; value: string; label: string };
 export type ExtractedAmount = { label: string; amount: number; currency: string };
-export type ExtractedDeadline = { title: string; due: string; kind: DeadlineKind; source_quote: string };
+export type ExtractedDeadline = {
+  title: string;
+  due: string;
+  kind: DeadlineKind;
+  source_quote: string;
+};
 
 export type CoverSheet = {
   title: string;
@@ -68,6 +73,8 @@ export type Thread = {
   entity_id: string | null;
   status: ThreadStatus;
   summary: string;
+  template: string | null;
+  checklist: { text: string; done: boolean }[];
   created_at: string;
 };
 export type ThreadSummary = {
@@ -127,9 +134,31 @@ export type Today = {
   month_cost_usd: number;
 };
 
-export type Entity = { id: string; name: string; kind: string };
+export type Entity = { id: string; name: string; kind: string; calendar_rules: string[] };
 export type DocType = { id: string; name: string; description: string };
-export type Module = { id: string; name: string; description: string; doc_types: DocType[] };
+export type CalendarRule = {
+  id: string;
+  name: string;
+  title: string;
+  repeat: "monthly" | "quarterly" | "yearly";
+  for_kinds: string[];
+  description: string;
+};
+export type ThreadTemplate = {
+  id: string;
+  name: string;
+  title: string;
+  checklist: string[];
+  doc_types: string[];
+};
+export type Module = {
+  id: string;
+  name: string;
+  description: string;
+  doc_types: DocType[];
+  calendar_rules: CalendarRule[];
+  thread_templates: ThreadTemplate[];
+};
 
 export type AcceptRequest = {
   thread_id?: string | null;
@@ -181,6 +210,7 @@ export const api = {
   get: <T>(path: string) => request<T>("GET", path),
   post: <T>(path: string, body?: unknown) => request<T>("POST", path, body),
   patch: <T>(path: string, body: unknown) => request<T>("PATCH", path, body),
+  put: <T>(path: string, body: unknown) => request<T>("PUT", path, body),
   del: <T>(path: string) => request<T>("DELETE", path),
 
   upload(files: File[], fileUnder?: string): Promise<UploadResult> {

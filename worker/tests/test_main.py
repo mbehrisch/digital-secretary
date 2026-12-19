@@ -34,3 +34,23 @@ def test_every_survives_a_failing_job():
     e()
     e()
     assert len(runs) == 2
+
+
+def test_worker_makes_deadlines_from_rules(tmp_path):
+    from app.domain.models import Entity
+
+    settings = WorkerSettings(
+        store="memory", model="fake", audit_dir=tmp_path / "audit", originals_dir=tmp_path / "nc"
+    )
+    w = Worker(settings, heartbeat=tmp_path / "beat")
+    with w.db.uow() as u:
+        u.entities.create(
+            Entity(name="Triplex Analytics B.V.", calendar_rules=["taxes.vat-return"])
+        )
+        u.commit()
+    w.tick()
+    w.apply_rules()  # again: nothing new
+    with w.db.uow() as u:
+        rows = u.deadlines.list()
+    assert rows and len({d.rule_key for d in rows}) == len(rows)
+    assert all(d.title.startswith("VAT return") for d in rows)

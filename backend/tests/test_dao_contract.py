@@ -291,3 +291,28 @@ def test_unit_of_work_is_closed_after_commit(db):
         uow.commit()
         with pytest.raises(Exception):  # noqa: B017 (each store raises its own type)
             uow.threads.list()
+
+
+def test_rule_fields_and_checklists_roundtrip(db):
+    from app.domain.models import ChecklistItem
+
+    with db.uow() as u:
+        ent = u.entities.create(Entity(name="GraphPolaris BV", calendar_rules=["taxes.vat-return"]))
+        th = u.threads.create(
+            Thread(
+                title="Objection",
+                module="taxes",
+                checklist=[ChecklistItem(text="File it"), ChecklistItem(text="Grounds", done=True)],
+            )
+        )
+        u.deadlines.create(Deadline(title="VAT", due=date(2027, 1, 31), rule_key="r|e|2026-Q4"))
+        u.deadlines.create(Deadline(title="Other", due=date(2027, 1, 31)))
+        u.commit()
+    with db.uow() as u:
+        assert u.entities.get(ent.id).calendar_rules == ["taxes.vat-return"]
+        assert [(c.text, c.done) for c in u.threads.get(th.id).checklist] == [
+            ("File it", False),
+            ("Grounds", True),
+        ]
+        assert [d.title for d in u.deadlines.list(rule_key="r|e|2026-Q4")] == ["VAT"]
+        assert u.deadlines.list(rule_key="r|e|2027-Q1") == []
