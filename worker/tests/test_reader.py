@@ -31,6 +31,9 @@ class Scripted(SecretaryModel):
             raise a
         return ReadResult(a, Usage("claude-opus-5-5", "read.v1", 5000, 800, cost_usd=0.036))
 
+    def draft(self, request):
+        raise NotImplementedError
+
 
 def sheet(**kw) -> CoverSheet:
     base = dict(

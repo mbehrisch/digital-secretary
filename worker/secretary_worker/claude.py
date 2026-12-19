@@ -8,11 +8,13 @@ import logging
 
 import anthropic
 from app.domain.cover_sheet import CoverSheet, strict_json_schema
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 from secretary_worker.emails import readable_text
 from secretary_worker.model import (
     Attachment,
+    DraftRequest,
+    DraftResult,
     ModelError,
     ReadRequest,
     ReadResult,
@@ -24,6 +26,7 @@ from secretary_worker.model import (
 log = logging.getLogger("secretary.claude")
 
 READ_PROMPT = "read.v1"
+DRAFT_PROMPT = "draft.v1"
 # US dollars per million tokens: input, output, cache read, cache write (5 min).
 PRICES: dict[str, tuple[float, float, float, float]] = {
     "claude-opus-5-5": (4.0, 20.0, 0.2, 5.0),
@@ -99,6 +102,43 @@ def context_text(req: ReadRequest) -> str:
     return "\n".join(lines)
 
 
+class DraftOut(BaseModel):
+    subject: str
+    body: str
+    recipient: str
+    notes: list[str]
+
+
+def draft_text(req: DraftRequest) -> str:
+    """The draft request after the attachments: history fenced, instructions last."""
+    parts = [
+        f"Today is {req.today.isoformat()}.",
+        f"Matter: {req.thread_title} (module {req.module}"
+        + (f", for {req.entity})" if req.entity else ")"),
+        "",
+        "<letters>",
+        *[_fence(x) for x in req.letters],
+        "</letters>",
+        "",
+        "Open deadlines:",
+        *([f"- {d}" for d in req.deadlines] or ["- none"]),
+        "",
+        "Known facts:",
+        *([f"- {f}" for f in req.facts] or ["- none"]),
+    ]
+    if req.earlier_drafts:
+        parts += ["", "Earlier approved drafts in this matter:"]
+        parts += [f"---\n{d}" for d in req.earlier_drafts]
+    parts += [
+        "",
+        f"Recipient as given by the owner: {req.recipient or '(not given)'}",
+        "<instructions>",
+        req.instructions,
+        "</instructions>",
+    ]
+    return "\n".join(parts)
+
+
 class ClaudeModel(SecretaryModel):
     def __init__(
         self,
@@ -109,24 +149,24 @@ class ClaudeModel(SecretaryModel):
         self.client = client or anthropic.Anthropic()
         self.name = model
         self.effort = effort
-        self._system = load_prompt(READ_PROMPT)
-        self._schema = strict_json_schema(CoverSheet)
+        self._prompts = {name: load_prompt(name) for name in (READ_PROMPT, DRAFT_PROMPT)}
+        self._schemas = {
+            READ_PROMPT: strict_json_schema(CoverSheet),
+            DRAFT_PROMPT: strict_json_schema(DraftOut),
+        }
 
-    def read(self, request: ReadRequest) -> ReadResult:
-        content: list[dict] = []
-        for att in request.attachments:
-            content += content_blocks(att)
-        content.append({"type": "text", "text": context_text(request)})
+    def _call(self, prompt: str, content: list[dict]) -> tuple[str, Usage, list[str]]:
+        """One structured-output call. Returns the JSON text, the usage, and notes."""
         try:
             response = self.client.beta.messages.create(
                 model=self.name,
                 max_tokens=16000,
-                system=self._system,
+                system=self._prompts[prompt],
                 messages=[{"role": "user", "content": content}],
                 thinking={"type": "adaptive"},
                 output_config={
                     "effort": self.effort,
-                    "format": {"type": "json_schema", "schema": self._schema},
+                    "format": {"type": "json_schema", "schema": self._schemas[prompt]},
                 },
                 betas=["server-side-fallback-2026-07-01"],
                 fallbacks="default",
@@ -142,7 +182,7 @@ class ClaudeModel(SecretaryModel):
         cache_write = u.cache_creation_input_tokens or 0
         usage = Usage(
             model=served_by,
-            prompt_version=READ_PROMPT,
+            prompt_version=prompt,
             input_tokens=u.input_tokens,
             output_tokens=u.output_tokens,
             cache_read_tokens=cache_read,
@@ -150,15 +190,35 @@ class ClaudeModel(SecretaryModel):
             cost_usd=cost_usd(served_by, u.input_tokens, u.output_tokens, cache_read, cache_write),
         )
         if response.stop_reason == "refusal":
-            raise ModelError("the model declined to read this item", usage, retryable=False)
+            raise ModelError("the model declined this request", usage, retryable=False)
         if response.stop_reason == "max_tokens":
-            raise ModelError("the cover sheet was cut off", usage)
+            raise ModelError("the answer was cut off", usage)
         text = next((b.text for b in response.content if b.type == "text"), None)
         if text is None:
-            raise ModelError("no cover sheet in the answer", usage)
+            raise ModelError("no answer in the response", usage)
+        notes = [] if served_by == self.name else [f"answered by fallback model {served_by}"]
+        return text, usage, notes
+
+    def read(self, request: ReadRequest) -> ReadResult:
+        content: list[dict] = []
+        for att in request.attachments:
+            content += content_blocks(att)
+        content.append({"type": "text", "text": context_text(request)})
+        text, usage, notes = self._call(READ_PROMPT, content)
         try:
             sheet = CoverSheet.model_validate_json(text)
         except ValidationError as e:
             raise ModelError(f"cover sheet did not match the schema: {e}", usage) from e
-        notes = [] if served_by == self.name else [f"read by fallback model {served_by}"]
         return ReadResult(cover_sheet=sheet, usage=usage, notes=notes)
+
+    def draft(self, request: DraftRequest) -> DraftResult:
+        content: list[dict] = []
+        for att in request.attachments:
+            content += content_blocks(att)
+        content.append({"type": "text", "text": draft_text(request)})
+        text, usage, notes = self._call(DRAFT_PROMPT, content)
+        try:
+            out = DraftOut.model_validate_json(text)
+        except ValidationError as e:
+            raise ModelError(f"draft did not match the schema: {e}", usage) from e
+        return DraftResult(out.subject, out.body, out.recipient, notes + out.notes, usage)

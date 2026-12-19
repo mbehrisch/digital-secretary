@@ -10,7 +10,14 @@ from datetime import date
 from app.domain.cover_sheet import CoverSheet, DeadlineKind, ExtractedDeadline
 from app.modules import GENERAL
 
-from secretary_worker.model import ReadRequest, ReadResult, SecretaryModel, Usage
+from secretary_worker.model import (
+    DraftRequest,
+    DraftResult,
+    ReadRequest,
+    ReadResult,
+    SecretaryModel,
+    Usage,
+)
 
 _DATE = re.compile(r"\b(20\d\d-[01]\d-[0-3]\d)\b")
 
@@ -65,3 +72,18 @@ class FakeModel(SecretaryModel):
         )
         usage = Usage(model=self.name, prompt_version="fake.v1", cost_usd=self.cost_usd)
         return ReadResult(cover_sheet=sheet, usage=usage)
+
+    def draft(self, request: DraftRequest) -> DraftResult:
+        self.requests.append(request)
+        body = (
+            "Geachte heer, mevrouw,\n\n"
+            f"[Fake draft for: {request.instructions}]\n\n"
+            "Met vriendelijke groet,\n[naam]"
+        )
+        return DraftResult(
+            subject=f"Re: {request.thread_title}",
+            body=body,
+            recipient=request.recipient,
+            notes=["Fake model: nothing was actually written."],
+            usage=Usage(model=self.name, prompt_version="fake.v1", cost_usd=self.cost_usd),
+        )

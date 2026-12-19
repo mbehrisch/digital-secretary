@@ -73,6 +73,16 @@ class Worker:
             monthly_budget_usd=settings.monthly_budget_usd,
             timezone=settings.timezone,
         )
+        from secretary_worker.drafter import Drafter
+
+        self.drafter = Drafter(
+            self.db,
+            files,
+            self.reader.model,
+            audit,
+            monthly_budget_usd=settings.monthly_budget_usd,
+            timezone=settings.timezone,
+        )
         self.jobs: list[Every] = []
         if settings.watch_dir:
             from secretary_worker.folder import FolderSource
@@ -95,14 +105,17 @@ class Worker:
         self.beat()
         for job in self.jobs:
             job()
-        while self.running:  # read everything that is due, then wait
-            self.beat()  # a long batch must not look like a hung worker
-            try:
-                if self.reader.read_next() is None:
+        # Work through what is due, drafts first (Michael is waiting for those),
+        # then the Inbox; then wait for the next tick.
+        for name, step in (("drafter", self.drafter.write_next), ("reader", self.reader.read_next)):
+            while self.running:
+                self.beat()  # a long batch must not look like a hung worker
+                try:
+                    if step() is None:
+                        break
+                except Exception:
+                    log.exception("%s failed", name)
                     break
-            except Exception:
-                log.exception("reader failed")
-                break
 
     def run(self) -> None:
         signal.signal(signal.SIGTERM, self.stop)

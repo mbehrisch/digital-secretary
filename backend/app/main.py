@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app import __version__
-from app.api import calendar, inbox, threads
+from app.api import calendar, drafts, inbox, threads
 from app.audit import AuditLog
 from app.auth.routes import router as auth_router
 from app.auth.service import AuthService
@@ -48,6 +48,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(threads.router)
     app.include_router(calendar.router)
     app.include_router(calendar.feed)
+    app.include_router(drafts.router)
 
     return app
 

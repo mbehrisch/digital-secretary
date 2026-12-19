@@ -66,6 +66,33 @@ class ReadResult:
     notes: list[str] = field(default_factory=list)
 
 
+@dataclass(frozen=True)
+class DraftRequest:
+    """A reply or note to write in a thread. instructions and earlier_drafts come
+    from Michael; the thread's letters (cover sheets and originals) are untrusted."""
+
+    instructions: str
+    recipient: str
+    thread_title: str
+    module: str
+    entity: str | None
+    letters: list[str]  # one plain-text summary per item, oldest first
+    attachments: list[Attachment]  # originals of the most recent letters
+    deadlines: list[str]
+    facts: list[str]
+    earlier_drafts: list[str]  # approved or exported, for tone and continuity
+    today: date
+
+
+@dataclass(frozen=True)
+class DraftResult:
+    subject: str
+    body: str
+    recipient: str
+    notes: list[str]
+    usage: Usage
+
+
 class ModelError(RuntimeError):
     """The model could not read the item: refused, cut off, or the API failed.
     usage is set when the call ran and cost money."""
@@ -83,6 +110,10 @@ class SecretaryModel(ABC):
     def read(self, request: ReadRequest) -> ReadResult:
         """Fill a cover sheet for one item (a letter, or an email with its
         attachments) and propose where it belongs."""
+
+    @abstractmethod
+    def draft(self, request: DraftRequest) -> DraftResult:
+        """Write a draft. It waits for Michael's approval; nothing is sent."""
 
 
 def load_prompt(name: str) -> str:

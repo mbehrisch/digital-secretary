@@ -79,11 +79,7 @@ class Reader:
         return len(stuck)
 
     def month_spend(self) -> float:
-        t = self.clock()
-        start = datetime(t.year, t.month, 1, tzinfo=UTC)
-        end = datetime(t.year + (t.month == 12), t.month % 12 + 1, 1, tzinfo=UTC)
-        with self.db.uow() as u:
-            return u.model_runs.usage_between(start, end).cost_usd
+        return month_spend(self.db, self.clock())
 
     def over_budget(self) -> bool:
         return self.monthly_budget_usd is not None and self.month_spend() >= self.monthly_budget_usd
@@ -169,23 +165,7 @@ class Reader:
     # -- outcomes ------------------------------------------------------------
 
     def _record_run(self, u, item: Item, usage: Usage | None, error: str | None) -> None:
-        if usage is None:
-            return
-        u.model_runs.create(
-            ModelRun(
-                purpose="read",
-                model=usage.model,
-                prompt_version=usage.prompt_version,
-                item_id=item.id,
-                input_tokens=usage.input_tokens,
-                output_tokens=usage.output_tokens,
-                cache_read_tokens=usage.cache_read_tokens,
-                cache_write_tokens=usage.cache_write_tokens,
-                cost_usd=usage.cost_usd,
-                ok=error is None,
-                error=error,
-            )
-        )
+        record_run(u, "read", usage, error, item_id=item.id)
 
     def _finish_proposed(self, item: Item, req: ReadRequest, result: ReadResult) -> Item:
         sheet, notes = resolve(result.cover_sheet, req, self.modules)
@@ -260,6 +240,43 @@ class Reader:
             u.commit()
         self.audit.write("worker", "item.read_failed", item.id, error=error[:200])
         return updated
+
+
+def record_run(
+    u,
+    purpose: str,
+    usage: Usage | None,
+    error: str | None,
+    *,
+    item_id: str | None = None,
+    thread_id: str | None = None,
+) -> None:
+    """Every model call that ran is kept, failed ones too: they cost money."""
+    if usage is None:
+        return
+    u.model_runs.create(
+        ModelRun(
+            purpose=purpose,
+            model=usage.model,
+            prompt_version=usage.prompt_version,
+            item_id=item_id,
+            thread_id=thread_id,
+            input_tokens=usage.input_tokens,
+            output_tokens=usage.output_tokens,
+            cache_read_tokens=usage.cache_read_tokens,
+            cache_write_tokens=usage.cache_write_tokens,
+            cost_usd=usage.cost_usd,
+            ok=error is None,
+            error=error,
+        )
+    )
+
+
+def month_spend(db, at: datetime) -> float:
+    start = datetime(at.year, at.month, 1, tzinfo=UTC)
+    end = datetime(at.year + (at.month == 12), at.month % 12 + 1, 1, tzinfo=UTC)
+    with db.uow() as u:
+        return u.model_runs.usage_between(start, end).cost_usd
 
 
 class _Unreadable(Exception):
