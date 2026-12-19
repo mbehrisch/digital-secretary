@@ -5,8 +5,8 @@
 id: taxes
 name: Taxes and government
 description: >-
-  Letters from the Belastingdienst, KvK, the municipality and other government
-  bodies: assessments, reminders, requests for information, payroll and VAT returns.
+  Letters from the Belastingdienst, the municipality and other government
+  bodies (KvK letters belong to Company admin): assessments, reminders, requests for information, payroll and VAT returns.
 reader_hints: >-
   Dutch tax vocabulary: aanslag (assessment), voorlopige aanslag (provisional),
   definitieve aanslag (final), aangifte (return), loonheffingen (payroll taxes),
@@ -36,7 +36,7 @@ doc_types:
     description: A penalty for late filing or payment
   - id: taxes.registration
     name: Registration
-    description: KvK extract, registration or deregistration (for example as employer)
+    description: Registration or deregistration with the tax office, for example as employer (KvK letters belong to Company admin)
   - id: taxes.other
     name: Other government letter
     description: Any other letter from a government body

@@ -97,8 +97,7 @@ class Module(BaseModel):
 BUILT_IN = Module(
     id=GENERAL,
     name="General",
-    description="Anything that fits no installed module: company admin, bank, insurance, "
-    "personal letters.",
+    description="Anything that fits no installed module: bank, insurance, personal letters.",
     doc_types=[
         DocType(id="general.letter", name="Letter", description="Any other letter"),
         DocType(id="general.invoice", name="Invoice", description="A bill to pay"),
