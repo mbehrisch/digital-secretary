@@ -159,3 +159,25 @@ Left on purpose:
   letters per matter.
 - Search lists threads by their own title and summary only; a reference finds
   the letter, and the letter links to its thread.
+
+## 2026-12-19 22:54 UTC: review 7 (thread notes, deadlines, filing by reference)
+
+The session stopped at 19:23 and picked up again at 22:54, so this review is
+late.
+
+Checked: the thread notes and renaming, adding and ticking off deadlines in
+a thread, the reader proposing a thread by a shared reference, CI on the
+branch.
+
+Changed:
+- CI went red on three pushes between 19:20 and 19:22: one line in the chat
+  tool list was longer than ruff allows. Fixed in the next push; the head is
+  green again. From now on the worker's lint runs before every push, not only
+  its tests.
+
+Left on purpose:
+- A letter can name another matter's reference to be proposed for that
+  thread. It stays a proposal with a note saying why; Michael accepts or
+  changes it. References shorter than four characters are ignored.
+- Reference values are matched exactly after tidying spaces. Dots or spaces
+  written differently ("1234 56 789" against "1234.56.789") do not match yet.
