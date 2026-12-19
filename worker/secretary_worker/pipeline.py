@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
-from datetime import UTC, datetime, timedelta
+from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from app.audit import AuditLog
@@ -23,6 +23,7 @@ from app.domain.cover_sheet import CoverSheet
 from app.domain.models import Item, ItemStatus, ModelRun, ThreadStatus, now
 from app.files import FileStore, UnsupportedFile, sniff_mime
 from app.modules import GENERAL, Module
+from app.stats import month_bounds
 
 from secretary_worker import emails
 from secretary_worker.model import (
@@ -79,7 +80,7 @@ class Reader:
         return len(stuck)
 
     def month_spend(self) -> float:
-        return month_spend(self.db, self.clock())
+        return month_spend(self.db, self.clock().astimezone(self.tz).date())
 
     def over_budget(self) -> bool:
         return self.monthly_budget_usd is not None and self.month_spend() >= self.monthly_budget_usd
@@ -272,9 +273,9 @@ def record_run(
     )
 
 
-def month_spend(db, at: datetime) -> float:
-    start = datetime(at.year, at.month, 1, tzinfo=UTC)
-    end = datetime(at.year + (at.month == 12), at.month % 12 + 1, 1, tzinfo=UTC)
+def month_spend(db, day: date) -> float:
+    """What Claude cost in the calendar month of `day` (Michael's day, not UTC's)."""
+    start, end = month_bounds(day)
     with db.uow() as u:
         return u.model_runs.usage_between(start, end).cost_usd
 

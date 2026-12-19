@@ -61,7 +61,7 @@ class Drafter:
 
     def write_next(self) -> Draft | None:
         if self.monthly_budget_usd is not None and (
-            month_spend(self.db, self.clock()) >= self.monthly_budget_usd
+            month_spend(self.db, self.clock().astimezone(self.tz).date()) >= self.monthly_budget_usd
         ):
             return None
         with self.db.uow() as u:

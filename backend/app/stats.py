@@ -7,12 +7,19 @@ thread, module, entity, type, date, sender, deadlines or references.
 from __future__ import annotations
 
 from collections import Counter
-from datetime import datetime
+from datetime import UTC, date, datetime
 
 from pydantic import BaseModel
 
 from app.dao.base import UnitOfWork
 from app.domain.models import ItemStatus
+
+
+def month_bounds(day: date) -> tuple[datetime, datetime]:
+    """The calendar month around a day, as the budget counts it (UTC)."""
+    start = datetime(day.year, day.month, 1, tzinfo=UTC)
+    end = datetime(day.year + (day.month == 12), day.month % 12 + 1, 1, tzinfo=UTC)
+    return start, end
 
 
 class ReadingStats(BaseModel):

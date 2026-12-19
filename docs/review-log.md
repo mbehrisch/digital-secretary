@@ -77,3 +77,30 @@ Left on purpose:
   disappears from the calendar by surprise; cancel them there.
 - The taxes rules hold the standard due dates without an extension. Michael
   checks them as part of the M4 sign-off.
+
+## 2026-12-19 18:55 UTC: review 4 (the branch as a whole, hardening)
+
+Checked: the whole path from intake to export again with fresh eyes, error
+handling, what reaches logs, request limits, budget accounting, ordering of
+lists the UI relies on, cross-site requests against GET endpoints that change
+state (draft export).
+
+Changed:
+- Unexpected errors return a short reference and keep the details in the
+  server log; a missing record anywhere is a JSON 404.
+- The calendar feed token is part of its URL, so it was written to the access
+  log on every refresh. It is now masked there.
+- Caddy caps API request bodies at 200 MB (each file is capped at 20 MB in
+  the app already).
+- The budget month was computed in two places, once by Michael's date and
+  once by UTC's, so Today and the worker could disagree for an hour or two at
+  a month's turn. Both now use `app.stats.month_bounds` on Michael's date.
+- Today shows the month's cost against the budget and says when reading and
+  drafting are paused.
+
+Left on purpose:
+- Draft export is a GET that marks the draft exported. Session cookies are
+  SameSite=Strict, so another site cannot trigger it with Michael's session.
+- Budget months are counted between midnights UTC of Michael's month: a call
+  made in the first hour of a month in Amsterdam counts to the month before.
+  Pennies; not worth a time-zone-aware query.

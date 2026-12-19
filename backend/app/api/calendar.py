@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response
@@ -13,6 +13,7 @@ from app.audit import AuditLog
 from app.calendar import feed_window, hash_token, ics, new_token
 from app.dao.base import UnitOfWork
 from app.domain.models import Deadline, DeadlineStatus, Draft, DraftStatus, ItemStatus, User
+from app.stats import month_bounds
 
 router = APIRouter(prefix="/api", tags=["calendar"], dependencies=PROTECTED)
 feed = APIRouter(prefix="/api", tags=["calendar"])  # token in the URL, no session
@@ -146,8 +147,7 @@ def today(request: Request, u: UnitOfWork = Depends(uow)) -> Today:
     open_ = DeadlineStatus.OPEN
     overdue = u.deadlines.due_between(t - timedelta(days=365), t - timedelta(days=1), open_)
     soon = u.deadlines.due_between(t, t + timedelta(days=14), open_)
-    month_start = datetime(t.year, t.month, 1, tzinfo=UTC)
-    next_month = datetime(t.year + (t.month == 12), t.month % 12 + 1, 1, tzinfo=UTC)
+    month_start, next_month = month_bounds(t)
     titles = {th.id: th.title for th in u.threads.list()}
 
     def lines(status: DraftStatus) -> list[DraftLine]:
