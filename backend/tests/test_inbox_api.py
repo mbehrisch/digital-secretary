@@ -149,7 +149,7 @@ def test_writes_need_same_origin_and_login(client):
 
 def test_modules_and_audit(client, tmp_path):
     ids = [m["id"] for m in client.get("/api/modules").json()]
-    assert ids[:2] == ["general", "taxes"]
+    assert ids[0] == "general" and {"taxes", "company-admin"} <= set(ids)
     upload(client, ("a.pdf", PDF))
     log = "".join(p.read_text() for p in (tmp_path / "audit").glob("*.jsonl"))
     assert '"item.upload"' in log

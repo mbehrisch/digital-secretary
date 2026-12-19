@@ -35,7 +35,7 @@ calendar and drafts replies. At most three users; Michael is the Owner.
 | Originals and backups | Originals live in Nextcloud. The nightly backup (03:30, systemd timer) dumps Neo4j and the audit log into a Nextcloud folder, which Nextcloud's own daily backup includes. Restore test every quarter. |
 | Audit log | Append-only JSONL, one file per month (`backend/app/audit.py`) |
 | Knowledge base | OpenViking stays separate in version 1 |
-| Modules | Topic modules via a manifest (`modules/`). Now: Taxes and government. Next: invoicing, simple CRM, budget and projections, company admin. |
+| Modules | Topic modules via a manifest (`modules/`). Now: Taxes and government; Company admin (decided 6 Dec as the next module). Next: invoicing, simple CRM, budget and projections. |
 | Intake | One upload drop zone on the Inbox screen, a watched Nextcloud folder, Gmail +tag labels through the Gmail API (read-only scope) |
 
 ## Plan and where things live
@@ -55,7 +55,7 @@ Milestones, each closed by a check Michael signs off:
 | M1 | Foundation: stack, passkey login, DAO, audit log, backup | built; sign-off = login with a passkey and a restore test on the real machine |
 | M2 | Intake and reading: drop zone, folder, Gmail, Claude cover sheets | built; gate = 18 of 20 real past letters read right (needs the API key and Michael's letters, on his machine). The Today screen counts it: an accepted letter Michael did not correct (`Item.corrections == []`) was read right |
 | M3 | Threads, calendar (with ICS feed), drafts and approvals, Today screen | built; sign-off = one real matter from letter to exported reply |
-| M4 | Taxes and government module, module manifest loader | built; sign-off = Michael checks the taxes rules (due dates) and templates, switches on the rules per company |
+| M4 | Taxes and government module, module manifest loader | built; sign-off = Michael checks the taxes rules (due dates) and templates, switches on the rules per company. The Company admin module (annual accounts dates, KvK, UBO) is built too and needs the same check |
 | M5 | Hardening, cost budget, four-week parallel run, go-live | |
 
 ### Now, next, future
@@ -63,8 +63,9 @@ Milestones, each closed by a check Michael signs off:
 - **Now:** M2 gate run with real letters on Michael's laptop; M1, M3 and M4 sign-off.
 - **Next:** the four-week parallel run (M5). Built for it: reading score,
   budget with an 80% warning, last-backup check on Today, error references,
-  runbook, a weekly dependency audit in CI. Left: the security review with Michael.
-- **Future:** invoicing, simple CRM, budget and projections, company admin
+  runbook, a weekly dependency audit in CI, search, an Account screen
+  (passkeys, log out everywhere). Left: the security review with Michael.
+- **Future:** invoicing, simple CRM, budget and projections
   modules; more users and roles; chat tools that propose changes (a deadline,
   a fact) for Michael to confirm.
 

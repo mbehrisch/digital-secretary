@@ -125,3 +125,17 @@ def test_thread_from_template_gets_its_checklist(client):
         "/api/threads", json={"title": "X", "module": "general", "template": "taxes.objection"}
     )
     assert wrong.status_code == 422
+
+
+def test_company_admin_annual_accounts_dates():
+    by_id = {r.id: r for m in MODULES for r in m.calendar_rules}
+    today = date(2026, 12, 19)
+
+    def due(rule_id):
+        return [(o.period, o.due) for o in rules.occurrences(by_id[rule_id], today)]
+
+    assert due("company-admin.prepare-accounts") == [("2026", date(2027, 5, 31))]
+    assert due("company-admin.adopt-accounts") == [("2026", date(2027, 7, 31))]
+    # The 2025 accounts are still to be filed by the end of 2026.
+    assert due("company-admin.file-accounts") == [("2025", date(2026, 12, 31))]
+    assert by_id["company-admin.file-accounts"].for_kinds == ["company"]

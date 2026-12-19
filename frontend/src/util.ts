@@ -93,4 +93,5 @@ export const MODULE_COLOURS: Record<string, string> = {
   invoicing: "#C2620A",
   crm: "#0F7B6C",
   budget: "#7A4FC2",
+  "company-admin": "#A23B72",
 };
