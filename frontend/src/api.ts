@@ -133,6 +133,7 @@ export type Today = {
   to_export: DraftLine[];
   month_cost_usd: number;
   monthly_budget_usd: number | null;
+  last_backup: string | null;
 };
 
 export type ChatMessage = {

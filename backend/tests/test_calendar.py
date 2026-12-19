@@ -109,3 +109,13 @@ def test_feed_tokens_stay_out_of_access_logs():
     )
     _HideFeedTokens().filter(rec)
     assert "abcDEF" not in rec.getMessage() and "/api/calendar/***.ics" in rec.getMessage()
+
+
+def test_today_shows_the_last_backup(client):
+    assert client.get("/api/today").json()["last_backup"] is None
+    status = client.app.state.settings.audit_dir / "backup-status.json"
+    status.parent.mkdir(parents=True, exist_ok=True)
+    status.write_text('{"date": "2026-12-19", "done_at": "2026-12-19T02:31:00Z"}\n')
+    assert client.get("/api/today").json()["last_backup"] == "2026-12-19"
+    status.write_text("garbage")
+    assert client.get("/api/today").json()["last_backup"] is None

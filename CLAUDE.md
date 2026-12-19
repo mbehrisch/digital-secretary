@@ -45,6 +45,7 @@ calendar and drafts replies. At most three users; Michael is the Owner.
 - UI mockups: https://claude.ai/artifact/FRmX68SfEGH2MSQKGnjXmb
 - Server setup: `docs/server-setup.md`
 - User guide (screens, sign-offs, parallel run): `docs/user-guide.md`
+- Runbook (restart, restore, rotate keys, add a user): `docs/runbook.md`
 
 Milestones, each closed by a check Michael signs off:
 
@@ -60,8 +61,9 @@ Milestones, each closed by a check Michael signs off:
 ### Now, next, future
 
 - **Now:** M2 gate run with real letters on Michael's laptop; M1, M3 and M4 sign-off.
-- **Next:** M5 hardening (budget on Today, error references and the reading score are in), then
-  the four-week parallel run.
+- **Next:** the four-week parallel run (M5). Built for it: reading score,
+  budget with an 80% warning, last-backup check on Today, error references,
+  runbook. Left: a dependency scan and the security review with Michael.
 - **Future:** invoicing, simple CRM, budget and projections, company admin
   modules; more users and roles; chat tools that propose changes (a deadline,
   a fact) for Michael to confirm.

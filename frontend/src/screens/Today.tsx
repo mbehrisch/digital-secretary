@@ -5,7 +5,7 @@ import {
   type ReadingStats,
   type Today as TodayData,
 } from "../api";
-import { day, dueLabel, useLoad, when } from "../util";
+import { day, daysUntil, dueLabel, useLoad, when } from "../util";
 
 const GREETING = new Intl.DateTimeFormat("en-GB", {
   weekday: "long",
@@ -20,6 +20,10 @@ export function Today({ go }: { go: (path: string) => void }) {
   const { overdue, due_soon, inbox, approvals, to_export, month_cost_usd, monthly_budget_usd } =
     t.data;
   const paused = monthly_budget_usd !== null && month_cost_usd >= monthly_budget_usd;
+  const nearBudget =
+    !paused && monthly_budget_usd !== null && month_cost_usd >= 0.8 * monthly_budget_usd;
+  const { last_backup } = t.data;
+  const backupLate = last_backup !== null && daysUntil(last_backup) < -2;
   const nothing =
     overdue.length + due_soon.length + approvals.length + to_export.length + inbox.to_check === 0;
 
@@ -33,12 +37,25 @@ export function Today({ go }: { go: (path: string) => void }) {
         <p className="muted small" title="What Claude cost this month">
           Claude this month: ${month_cost_usd.toFixed(2)}
           {monthly_budget_usd !== null && ` of $${monthly_budget_usd.toFixed(0)}`}
+          <br />
+          {last_backup ? `Last backup ${day(last_backup)}` : "No backup recorded yet"}
         </p>
       </header>
       {paused && (
         <p className="card late" role="alert">
           The monthly budget for Claude is used up. Reading and drafting are paused until the 1st,
           unless the budget is raised on the server (SECRETARY_MONTHLY_BUDGET_USD).
+        </p>
+      )}
+      {nearBudget && (
+        <p className="card warn-card" role="status">
+          Claude has used {Math.round((100 * month_cost_usd) / monthly_budget_usd!)}% of this
+          month's budget. Reading and drafting pause when it is used up.
+        </p>
+      )}
+      {backupLate && (
+        <p className="card late" role="alert">
+          The last backup was on {day(last_backup)}. Check the backup timer on the server.
         </p>
       )}
       {nothing && <p className="card">Nothing needs you today.</p>}

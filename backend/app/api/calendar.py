@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -16,6 +17,7 @@ from app.domain.models import Deadline, DeadlineStatus, Draft, DraftStatus, Item
 from app.stats import month_bounds
 
 router = APIRouter(prefix="/api", tags=["calendar"], dependencies=PROTECTED)
+BACKUP_STATUS = "backup-status.json"  # in the audit volume, see deploy/backup/backup.sh
 feed = APIRouter(prefix="/api", tags=["calendar"])  # token in the URL, no session
 
 
@@ -139,6 +141,14 @@ class Today(BaseModel):
     to_export: list[DraftLine]  # approved, not yet exported for sending
     month_cost_usd: float
     monthly_budget_usd: float | None  # the worker pauses reading and drafting at this
+    last_backup: date | None  # written by deploy/backup/backup.sh when it succeeds
+
+
+def _last_backup(audit_dir) -> date | None:
+    try:
+        return date.fromisoformat(json.loads((audit_dir / BACKUP_STATUS).read_text())["date"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
 
 
 @router.get("/today", response_model=Today)
@@ -167,4 +177,5 @@ def today(request: Request, u: UnitOfWork = Depends(uow)) -> Today:
         to_export=lines(DraftStatus.APPROVED),
         month_cost_usd=u.model_runs.usage_between(month_start, next_month).cost_usd,
         monthly_budget_usd=request.app.state.settings.monthly_budget_usd,
+        last_backup=_last_backup(request.app.state.settings.audit_dir),
     )

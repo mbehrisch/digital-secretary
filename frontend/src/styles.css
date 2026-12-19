@@ -165,3 +165,4 @@ label.check { flex-direction: row; align-items: center; gap: 6px; }
 .msg.assistant { align-self: flex-start; background: var(--ground); border: 1px solid var(--line-2); }
 .chat-form { display: flex; gap: 8px; align-items: flex-end; }
 .chat-form textarea { flex: 1; }
+.card.warn-card { background: var(--warn-soft); color: var(--warn); border-color: #f0d2b6; }
