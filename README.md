@@ -17,10 +17,13 @@ The product requirements and the build plan are in `docs/`.
 
 ## Status
 
-M0 done. M1 built: Compose stack on the WireGuard address, DAO with Neo4j,
-audit log, nightly backup and restore (tested), login with passkeys and a TOTP
-fallback (accounts are created from the command line). Next: M1 sign-off on the
-real server, then M2 intake.
+M0 done. M1 built (Compose stack on the WireGuard address, DAO with Neo4j,
+audit log, backup and restore, passkeys with a TOTP fallback). M2 built: upload,
+watched Nextcloud folder and Gmail labels feed an Inbox where Claude's cover
+sheets wait for review. M3 built: threads, calendar with a private ICS feed,
+Claude drafts with approval and export (never sent), Today screen. Next: the
+M2 gate with real letters, sign-offs, then M4 (module loader, taxes module).
+See the milestone table in `CLAUDE.md`.
 
 ## Development
 

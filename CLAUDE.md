@@ -51,18 +51,50 @@ Milestones, each closed by a check Michael signs off:
 |---|---|---|
 | M0 | Setup and decisions | done |
 | M1 | Foundation: stack, passkey login, DAO, audit log, backup | built; sign-off = login with a passkey and a restore test on the real machine |
-| M2 | Intake and reading: drop zone, folder, Gmail, Claude cover sheets | next; gate: 18 of 20 real past letters read right |
-| M3 | Threads, calendar (with ICS feed), drafts and approvals, Today screen | |
-| M4 | Taxes and government module, module manifest loader | |
+| M2 | Intake and reading: drop zone, folder, Gmail, Claude cover sheets | built; gate = 18 of 20 real past letters read right (needs the API key and Michael's letters, on his machine) |
+| M3 | Threads, calendar (with ICS feed), drafts and approvals, Today screen | built; sign-off = one real matter from letter to exported reply |
+| M4 | Taxes and government module, module manifest loader | next |
 | M5 | Hardening, cost budget, four-week parallel run, go-live | |
+
+### Now, next, future
+
+- **Now:** M2 gate run with real letters on Michael's laptop; M1 and M3 sign-off.
+- **Next:** M4 manifest loader (thread templates, calendar rules) and the taxes
+  module; then M5 hardening and the parallel run.
+- **Future:** invoicing, simple CRM, budget and projections, company admin
+  modules; more users and roles; thread chat with DAO-only tools.
+
+Self-reviews of architecture and logic are logged in `docs/review-log.md`,
+with what was left on purpose.
+
+## How the pieces fit
+
+- **Intake** (`backend/app/intake.py`): every source (upload, watched folder,
+  Gmail) calls `ingest()`, which stores originals in Nextcloud
+  (`app/files.py`, content-addressed under `Originals/YYYY/MM/`) and creates a
+  NEW item. Same bytes twice: one document.
+- **Reader** (`worker/secretary_worker/pipeline.py`): NEW → PROCESSING →
+  PROPOSED (or FAILED after 3 tries with backoff). The model call runs outside
+  any transaction; a decision Michael made meanwhile wins. Cost per call is a
+  `ModelRun` node; the monthly budget pauses reading and drafting.
+- **Inbox** (`backend/app/inbox.py`): Michael accepts (thread, deadlines,
+  references, sender) or rejects. Nothing the model proposed is filed without that.
+- **Drafts** (`backend/app/drafts.py`, `worker/secretary_worker/drafter.py`):
+  requested → draft (Claude writes, with notes to check) → approved → exported
+  as .eml/.txt. Editing withdraws approval. There is no send path.
+- **Calendar** (`backend/app/calendar.py`): deadlines in Europe/Amsterdam days;
+  private ICS feed by a hashed token (`POST /api/calendar/feed` makes a new one).
+- **Models** (`worker/secretary_worker/model.py`): `ClaudeModel` for real,
+  `FakeModel` for dev and tests (`SECRETARY_MODEL=fake`). Prompts are versioned
+  files in `worker/secretary_worker/prompts/`; bump the version on any change.
 
 ## Repository
 
 | Folder | What |
 |---|---|
 | `backend/` | FastAPI app: `app/auth/` (passkeys, TOTP, sessions), `app/dao/` (interfaces, `memory/`, `neo4j/`), `app/domain/`, `app/cli.py` |
-| `worker/` | Intake jobs and the model interface (heartbeat only so far) |
-| `frontend/` | React app: login, enrol, the five screens from the mockups (shells so far) |
+| `worker/` | Reader, drafter, watched folder and Gmail sources, model interface (Claude and fake) |
+| `frontend/` | React app: login, enrol, Today, Inbox, Threads (with drafts), Calendar, Modules |
 | `modules/` | Topic modules; `taxes/` first |
 | `deploy/` | `docker-compose.yml` (server), `docker-compose.dev.yml` (local Neo4j), Caddyfile, secrets script, backup and restore |
 
