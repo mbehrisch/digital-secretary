@@ -1,0 +1,109 @@
+# Company admin: running a Dutch BV. The module contract is described in
+# backend/app/modules.py. Calendar rules are switched on per company on the
+# Modules screen. The due dates are the standard ones for a small BV without an
+# extension; the articles of association or a shareholders' resolution can
+# change them. Check them against your own situation before relying on them.
+id: company-admin
+name: Company admin
+description: >-
+  Running the companies: KvK registration and extracts, the UBO register,
+  annual accounts (prepare, adopt, file at the KvK), shareholder resolutions
+  and the annual general meeting, notarial deeds, dissolution.
+reader_hints: >-
+  Dutch company vocabulary: KvK (Kamer van Koophandel, the trade register),
+  uittreksel (extract), KvK-nummer (8 digits) and vestigingsnummer (12 digits),
+  UBO (ultimate beneficial owner) and UBO-register, jaarrekening (annual
+  accounts), opmaken (prepare), vaststellen (adopt), deponeren (file at the
+  KvK), algemene vergadering van aandeelhouders or ava (general meeting),
+  aandeelhoudersbesluit (shareholders' resolution, often "buiten vergadering",
+  in writing), bestuurder (director), statuten (articles of association),
+  notariële akte (notarial deed), ontbinding and vereffening (dissolution and
+  winding up), turboliquidatie. A letter from the KvK about a missing filing
+  usually carries a deadline and a possible fine.
+doc_types:
+  - id: company-admin.kvk-extract
+    name: KvK extract (uittreksel)
+    description: An extract from the trade register, showing directors, address and activities
+  - id: company-admin.kvk-letter
+    name: Letter from the KvK
+    description: A KvK letter about a registration, a missing filing, a change or a fine
+  - id: company-admin.ubo
+    name: UBO register
+    description: A UBO registration, confirmation or request to check the UBO details
+  - id: company-admin.annual-accounts
+    name: Annual accounts (jaarrekening)
+    description: Annual accounts, or a filing confirmation (deponering) from the KvK
+  - id: company-admin.resolution
+    name: Shareholder resolution
+    description: A resolution of the shareholders or directors, or minutes of a general meeting
+  - id: company-admin.deed
+    name: Notarial deed
+    description: A deed from a notary, such as articles of association, a share transfer or an amendment
+  - id: company-admin.dissolution
+    name: Dissolution
+    description: Documents on dissolving or winding up a company
+
+calendar_rules:
+  - id: company-admin.prepare-accounts
+    name: Annual accounts prepared (opmaken)
+    title: "Annual accounts {period} prepared ({entity})"
+    repeat: yearly
+    due: { months_after_end: 5, day: last }
+    description: >-
+      The directors prepare the annual accounts within five months after the
+      financial year. The shareholders can extend this by up to five months.
+  - id: company-admin.adopt-accounts
+    name: Annual accounts adopted (vaststellen)
+    title: "Adopt annual accounts {period} ({entity})"
+    repeat: yearly
+    due: { months_after_end: 7, day: last }
+    description: >-
+      The shareholders adopt the accounts, usually at the general meeting. If
+      that has not happened two months after they were due, file the prepared
+      accounts at the KvK without waiting.
+  - id: company-admin.file-accounts
+    name: Annual accounts filed at the KvK (deponeren)
+    title: "File annual accounts {period} at the KvK ({entity})"
+    repeat: yearly
+    due: { months_after_end: 12, day: last }
+    description: >-
+      File within eight days after adoption, and at the latest twelve months
+      after the financial year. Late filing can bring a fine.
+
+thread_templates:
+  - id: company-admin.annual-accounts
+    name: Annual accounts
+    title: "Annual accounts {year} ({entity})"
+    doc_types: [company-admin.annual-accounts, company-admin.resolution, company-admin.kvk-letter]
+    checklist:
+      - Bookkeeping for the year closed
+      - Annual accounts prepared and signed by the directors
+      - Shareholders' resolution adopting the accounts (and discharge for the directors)
+      - Accounts filed at the KvK; keep the confirmation
+      - Corporate tax return lined up with the adopted accounts
+  - id: company-admin.resolution
+    name: Shareholder resolution
+    title: "Resolution {year} ({entity})"
+    doc_types: [company-admin.resolution]
+    checklist:
+      - Write down what is decided and why
+      - All shareholders (and directors, where needed) agree in writing
+      - Signed resolution filed in this thread
+      - Register any change at the KvK if the resolution needs it
+  - id: company-admin.ubo
+    name: UBO register check
+    title: "UBO register {year} ({entity})"
+    doc_types: [company-admin.ubo, company-admin.kvk-extract]
+    checklist:
+      - Check the UBO details on a fresh KvK extract
+      - Correct or add what changed (through the KvK, with DigiD)
+      - Keep the confirmation in this thread
+  - id: company-admin.registration-change
+    name: KvK registration change
+    title: "KvK change {year} ({entity})"
+    doc_types: [company-admin.kvk-letter, company-admin.kvk-extract, company-admin.deed]
+    checklist:
+      - Note what changes (address, director, activities) and from when
+      - File the change with the KvK, through the notary where a deed is needed
+      - Check the new extract
+      - Tell the tax office and the bank where needed

@@ -1,8 +1,10 @@
+from datetime import UTC, datetime
+
 import pyotp
 import pytest
 from fastapi.testclient import TestClient
 
-from app.auth.service import create_user
+from app.auth.service import create_user, new_enrol_token, totp_step
 from app.config import Settings
 from app.domain.models import Role, Thread
 from app.main import create_app
@@ -70,7 +72,8 @@ def test_passkey_enrol_then_login(app, client):
     with app.state.db.uow() as u:
         u.threads.create(Thread(title="Triplex taxes 2026", module="taxes"))
         u.commit()
-    assert [t["title"] for t in client.get("/api/threads").json()] == ["Triplex taxes 2026"]
+    titles = [t["thread"]["title"] for t in client.get("/api/threads").json()]
+    assert titles == ["Triplex taxes 2026"]
 
 
 def test_passkey_from_wrong_origin_is_refused(app, client):
@@ -101,12 +104,14 @@ def test_unknown_passkey_is_refused(client):
 def test_totp_fallback_and_lockout(app, client):
     _, _, uri = _owner(app)
     totp = pyotp.parse_uri(uri)
-    ok = client.post(
-        "/api/auth/login/totp", json={"email": "michael@example.nl", "code": totp.now()}
-    )
+    code = totp.now()
+    ok = client.post("/api/auth/login/totp", json={"email": "michael@example.nl", "code": code})
     assert ok.status_code == 200
     client.cookies.clear()
-    for _ in range(5):
+    # The same code again is spent, even inside its time window.
+    again = client.post("/api/auth/login/totp", json={"email": "michael@example.nl", "code": code})
+    assert again.status_code == 401
+    for _ in range(4):
         bad = client.post(
             "/api/auth/login/totp", json={"email": "michael@example.nl", "code": "000000"}
         )
@@ -136,3 +141,88 @@ def test_cross_site_post_is_refused(client):
 def test_tampered_session_cookie_is_refused(client):
     client.cookies.set("secretary_session", "not-a-valid-token", path="/api")
     assert client.get("/api/auth/me").status_code == 401
+
+
+def test_cli_entities(tmp_path, monkeypatch, capsys):
+    from app import cli
+    from app.dao.memory.store import MemoryDatabase
+
+    db = MemoryDatabase()
+    monkeypatch.setattr(cli, "build_store", lambda s: db)
+    monkeypatch.setenv("SECRETARY_AUDIT_DIR", str(tmp_path))
+    cli.get_settings.cache_clear()
+    assert cli.main(["add-entity", "--name", "Triplex Analytics B.V."]) == 0
+    assert cli.main(["add-entity", "--name", "triplex analytics b.v."]) == 1
+    assert cli.main(["list-entities"]) == 0
+    assert "Triplex Analytics B.V.\tcompany" in capsys.readouterr().out
+    cli.get_settings.cache_clear()
+
+
+def test_cli_reading_report(tmp_path, monkeypatch, capsys):
+    from app import cli
+    from app.dao.memory.store import MemoryDatabase
+    from app.domain.models import Item, ItemSource, ItemStatus
+
+    db = MemoryDatabase()
+    with db.uow() as u:
+        for n in range(20):
+            u.items.create(
+                Item(
+                    source=ItemSource.UPLOAD,
+                    title=f"letter {n}",
+                    status=ItemStatus.ACCEPTED,
+                    corrections=["deadlines"] if n < 2 else [],
+                )
+            )
+        u.commit()
+    monkeypatch.setattr(cli, "build_store", lambda s: db)
+    monkeypatch.setenv("SECRETARY_AUDIT_DIR", str(tmp_path))
+    cli.get_settings.cache_clear()
+    assert cli.main(["reading-report"]) == 0
+    out = capsys.readouterr().out
+    assert "Read right (accepted without a correction): 18 of 20" in out
+    assert "Corrected: deadlines 2x" in out
+    assert "M2 gate (18 of 20 right): passed, 90% right" in out
+    cli.get_settings.cache_clear()
+
+
+def test_totp_steps_allow_drift_and_are_spent():
+    secret = pyotp.random_base32()
+    t = pyotp.TOTP(secret)
+    current = t.timecode(datetime.now(UTC))
+    assert totp_step(secret, t.generate_otp(current - 1), None) == current - 1
+    assert totp_step(secret, f" {t.generate_otp(current + 1)} ", None) == current + 1
+    assert totp_step(secret, t.generate_otp(current - 2), None) is None
+    assert totp_step(secret, t.generate_otp(current), last_step=current) is None
+    assert totp_step(secret, t.generate_otp(current), last_step=current - 1) == current
+    assert totp_step(secret, "12345", None) is None and totp_step(secret, "abcdef", None) is None
+
+
+def test_manage_passkeys(app, client):
+    user, token, _ = _owner(app)
+    laptop = SoftPasskey("secretary.test", ORIGIN)
+    _enrol(client, token, laptop)
+    with app.state.db.uow() as u:
+        pending, token2 = new_enrol_token(u.users.get(user.id))
+        u.users.update(pending)
+        u.commit()
+    phone = SoftPasskey("secretary.test", ORIGIN)
+    assert _enrol(client, token2, phone).status_code == 200
+
+    keys = client.get("/api/auth/passkeys").json()
+    assert [k["label"] for k in keys] == ["laptop", "laptop"]
+    first, second = keys[0]["id"], keys[1]["id"]
+    renamed = client.patch(f"/api/auth/passkeys/{second}", json={"label": " phone "}).json()
+    assert [k["label"] for k in renamed] == ["laptop", "phone"]
+
+    assert client.delete(f"/api/auth/passkeys/{second}").status_code == 200
+    only = client.delete(f"/api/auth/passkeys/{first}")
+    assert only.status_code == 409  # the last passkey stays
+    assert client.delete("/api/auth/passkeys/nope").status_code == 404
+    assert client.patch("/api/auth/passkeys/nope", json={"label": "x"}).status_code == 404
+    assert len(client.get("/api/auth/passkeys").json()) == 1
+    # A removed passkey no longer logs in.
+    client.cookies.clear()
+    opts = client.post("/api/auth/login/options").json()
+    gone = client.post("/api/auth/login/verify", json={"credential": phone.get(opts)})
+    assert gone.status_code == 401

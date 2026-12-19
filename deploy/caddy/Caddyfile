@@ -16,11 +16,16 @@
 		X-Frame-Options "DENY"
 		Referrer-Policy "no-referrer"
 		Permissions-Policy "camera=(), microphone=(), geolocation=()"
-		Content-Security-Policy "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+		# "?" sets it only when the backend did not: originals carry a stricter one.
+		?Content-Security-Policy "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 		-Server
 	}
 
 	handle /api/* {
+		# One upload of a handful of scans; each file is capped at 20 MB in the app.
+		request_body {
+			max_size 200MB
+		}
 		reverse_proxy backend:8000
 	}
 

@@ -30,6 +30,14 @@ def constraints() -> list[str]:
         "CREATE INDEX deadline_due IF NOT EXISTS FOR (n:Deadline) ON (n.due)",
         "CREATE INDEX document_sha IF NOT EXISTS FOR (n:Document) ON (n.sha256)",
         "CREATE INDEX reference_value IF NOT EXISTS FOR (n:Reference) ON (n.kind, n.value)",
+        "CREATE INDEX item_status IF NOT EXISTS FOR (n:Item) ON (n.status)",
+        "CREATE INDEX item_external IF NOT EXISTS FOR (n:Item) ON (n.source, n.external_id)",
+        "CREATE INDEX model_run_created IF NOT EXISTS FOR (n:ModelRun) ON (n.created_at)",
+        # One deadline per rule, entity and period, even if the API and the worker
+        # apply the rules at the same moment: the second transaction fails and the
+        # next run finds the deadline there.
+        "CREATE CONSTRAINT deadline_rule_key IF NOT EXISTS "
+        "FOR (n:Deadline) REQUIRE n.rule_key IS UNIQUE",
     ]
 
 
@@ -116,9 +124,26 @@ def documents_for_thread(doc_model: type[Node]) -> str:
     )
 
 
+def references_for_thread(ref_model: type[Node]) -> str:
+    return (
+        "MATCH (n:Reference)-[:IDENTIFIES]->(:Document)-[:PART_OF]->(:Item)"
+        "-[:IN_THREAD]->(:Thread {id: $thread_id}) "
+        f"WITH DISTINCT n RETURN {projection(ref_model)} AS n ORDER BY n.created_at, n.id"
+    )
+
+
 def deadlines_between(model: type[Node], with_status: bool) -> str:
     status = " AND n.status = $status" if with_status else ""
     return (
         f"MATCH (n:Deadline) WHERE n.due >= $start AND n.due <= $end{status} "
         f"RETURN {projection(model)} AS n ORDER BY n.due, n.created_at, n.id"
+    )
+
+
+def model_usage_between() -> str:
+    return (
+        "MATCH (n:ModelRun) WHERE n.created_at >= $start AND n.created_at < $end "
+        "RETURN count(n) AS runs, coalesce(sum(n.input_tokens), 0) AS input_tokens, "
+        "coalesce(sum(n.output_tokens), 0) AS output_tokens, "
+        "coalesce(sum(n.cost_usd), 0.0) AS cost_usd"
     )

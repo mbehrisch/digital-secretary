@@ -4,13 +4,14 @@ also the reference behaviour the Neo4j implementation is checked against."""
 from __future__ import annotations
 
 import copy
-from datetime import date
+from datetime import date, datetime
 from typing import Generic, TypeVar
 
 from app.dao import base
 from app.dao.base import NotFound
 from app.dao.schema import REL_FIELDS
 from app.domain.models import (
+    ChatMessage,
     Contact,
     Deadline,
     DeadlineStatus,
@@ -19,6 +20,7 @@ from app.domain.models import (
     Entity,
     Fact,
     Item,
+    ModelRun,
     Node,
     Reference,
     Thread,
@@ -151,6 +153,12 @@ class ReferenceDAO(_MemoryDAO[Reference], base.ReferenceDAO):
     def documents(self, reference_id: str) -> list[Document]:
         return self._linked("IDENTIFIES", reference_id, Document)
 
+    def for_thread(self, thread_id: str) -> list[Reference]:
+        items = {i.id for i in self._d.nodes.get(Item, {}).values() if i.thread_id == thread_id}
+        docs = {d.id for d in self._d.nodes.get(Document, {}).values() if d.item_id in items}
+        ids = {f for r, f, t in self._d.links if r == "IDENTIFIES" and t in docs}
+        return [ref for ref in self.list() if ref.id in ids]
+
 
 class DeadlineDAO(_MemoryDAO[Deadline], base.DeadlineDAO):
     model = Deadline
@@ -174,12 +182,29 @@ class DraftDAO(_MemoryDAO[Draft], base.DraftDAO):
     model = Draft
 
 
+class ChatDAO(_MemoryDAO[ChatMessage], base.ChatDAO):
+    model = ChatMessage
+
+
 class UserDAO(_MemoryDAO[User], base.UserDAO):
     model = User
 
 
 class FactDAO(_MemoryDAO[Fact], base.FactDAO):
     model = Fact
+
+
+class ModelRunDAO(_MemoryDAO[ModelRun], base.ModelRunDAO):
+    model = ModelRun
+
+    def usage_between(self, start: datetime, end: datetime) -> base.Usage:
+        rows = [r for r in self.list() if start <= r.created_at < end]
+        return base.Usage(
+            runs=len(rows),
+            input_tokens=sum(r.input_tokens for r in rows),
+            output_tokens=sum(r.output_tokens for r in rows),
+            cost_usd=round(sum(r.cost_usd for r in rows), 6),
+        )
 
 
 class MemoryDatabase:
@@ -190,6 +215,27 @@ class MemoryDatabase:
 
     def uow(self) -> MemoryUnitOfWork:
         return MemoryUnitOfWork(self)
+
+
+_DAO_NAMES = (
+    "entities",
+    "threads",
+    "items",
+    "documents",
+    "references",
+    "deadlines",
+    "contacts",
+    "drafts",
+    "facts",
+    "users",
+    "model_runs",
+    "chat",
+)
+
+
+class _Closed:
+    def __getattr__(self, name: str):
+        raise RuntimeError("unit of work already committed")
 
 
 class MemoryUnitOfWork(base.UnitOfWork):
@@ -206,9 +252,13 @@ class MemoryUnitOfWork(base.UnitOfWork):
         self.drafts = DraftDAO(self._work)
         self.facts = FactDAO(self._work)
         self.users = UserDAO(self._work)
+        self.model_runs = ModelRunDAO(self._work)
+        self.chat = ChatDAO(self._work)
 
     def commit(self) -> None:
         self._db.data = copy.deepcopy(self._work)
+        for name in _DAO_NAMES:  # like a committed Neo4j transaction: closed
+            setattr(self, name, _Closed())
 
     def rollback(self) -> None:
         pass  # uncommitted work is simply dropped with this object

@@ -6,6 +6,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from app.domain.models import (
+    ChatMessage,
     Contact,
     Deadline,
     Document,
@@ -13,6 +14,7 @@ from app.domain.models import (
     Entity,
     Fact,
     Item,
+    ModelRun,
     Node,
     Reference,
     Thread,
@@ -38,6 +40,8 @@ LABELS: dict[type[Node], str] = {
     Draft: "Draft",
     Fact: "Fact",
     User: "User",
+    ModelRun: "ModelRun",
+    ChatMessage: "ChatMessage",
 }
 
 # field name -> relationship. The field holds the id of the node at the other end.
@@ -50,9 +54,14 @@ REL_FIELDS: dict[type[Node], dict[str, Rel]] = {
         "source_document_id": Rel("SETS", "Document", outgoing=False),
     },
     Draft: {"thread_id": Rel("HAS_DRAFT", "Thread", outgoing=False)},
+    ChatMessage: {"thread_id": Rel("SAID_IN", "Thread")},
     Fact: {
         "thread_id": Rel("IN_THREAD", "Thread"),
         "source_document_id": Rel("LEARNED_FROM", "Document"),
+    },
+    ModelRun: {
+        "item_id": Rel("FOR_ITEM", "Item"),
+        "thread_id": Rel("FOR_THREAD", "Thread"),
     },
 }
 
@@ -61,4 +70,8 @@ LINK_WITH = Rel("WITH", "Contact")  # (Thread)-[:WITH]->(Contact)
 LINK_IDENTIFIES = Rel("IDENTIFIES", "Document")  # (Reference)-[:IDENTIFIES]->(Document)
 
 # Fields stored as JSON strings because the store has no map properties.
-JSON_FIELDS: dict[type[Node], set[str]] = {Document: {"cover_sheet"}, User: {"passkeys"}}
+JSON_FIELDS: dict[type[Node], set[str]] = {
+    Item: {"cover_sheet"},
+    Thread: {"checklist"},
+    User: {"passkeys"},
+}

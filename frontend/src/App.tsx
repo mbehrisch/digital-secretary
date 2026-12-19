@@ -1,11 +1,18 @@
 import { useCallback, useEffect, useState } from "react";
 import { Enrol, Login } from "./Login";
+import { Account } from "./screens/Account";
+import { Calendar } from "./screens/Calendar";
+import { Inbox } from "./screens/Inbox";
+import { Modules } from "./screens/Modules";
+import { Search, SearchBox } from "./screens/Search";
+import { ThreadView, Threads } from "./screens/Threads";
+import { Today } from "./screens/Today";
+import { useRoute } from "./util";
 import { logout } from "./webauthn";
 
 export const SCREENS = ["Today", "Inbox", "Threads", "Calendar", "Modules"] as const;
 type Screen = (typeof SCREENS)[number];
 
-type Health = { status: string; version: string; store: string };
 type Me = { name: string; email: string; role: string };
 
 export function App() {
@@ -25,53 +32,52 @@ export function App() {
 }
 
 function Shell({ me, onLogout }: { me: Me; onLogout: () => void }) {
-  const [screen, setScreen] = useState<Screen>("Today");
-  const [health, setHealth] = useState<Health | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    fetch("/api/health")
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
-      .then(setHealth)
-      .catch((e: Error) => setError(e.message));
-  }, []);
+  const [route, go] = useRoute();
+  const searching = route[0] === "search" && route[1] ? decodeURIComponent(route[1]) : null;
+  const account = route[0] === "account";
+  const screen: Screen | null =
+    searching || account
+      ? null
+      : (SCREENS.find((s) => s.toLowerCase() === (route[0] ?? "").toLowerCase()) ?? "Today");
 
   return (
     <div className="shell">
       <nav className="nav" aria-label="Main">
-        <div className="brand">Secretary</div>
+        <div className="brand">
+          <span className="logo" aria-hidden="true">
+            S
+          </span>
+          Secretary
+        </div>
+        <SearchBox key={searching ?? ""} go={go} initial={searching ?? ""} />
         {SCREENS.map((s) => (
           <button
             key={s}
             className={s === screen ? "nav-item active" : "nav-item"}
-            onClick={() => setScreen(s)}
+            aria-current={s === screen ? "page" : undefined}
+            onClick={() => go(s.toLowerCase())}
           >
             {s}
           </button>
         ))}
         <div className="nav-foot">
-          <span className="muted">{me.name}</span>
+          <button className="link" onClick={() => go("account")}>
+            {me.name}
+          </button>
           <button className="link" onClick={onLogout}>
             Log out
           </button>
         </div>
       </nav>
       <main className="main">
-        <h1>{screen}</h1>
-        <p className="muted">
-          This screen arrives in a later milestone. The design is in the reviewed mockups.
-        </p>
-        <section className="card" aria-label="System status">
-          <h2>System status</h2>
-          {health && (
-            <p>
-              Backend <strong>{health.status}</strong>, version {health.version}, store{" "}
-              {health.store}
-            </p>
-          )}
-          {error && <p className="error">Backend not reachable ({error})</p>}
-          {!health && !error && <p className="muted">Checking…</p>}
-        </section>
+        {searching && <Search q={searching} go={go} />}
+        {account && <Account me={me} onLoggedOut={onLogout} />}
+        {screen === "Inbox" && <Inbox go={go} open={route[1]} />}
+        {screen === "Threads" &&
+          (route[1] ? <ThreadView id={route[1]} go={go} /> : <Threads go={go} />)}
+        {screen === "Modules" && <Modules />}
+        {screen === "Today" && <Today go={go} />}
+        {screen === "Calendar" && <Calendar go={go} />}
       </main>
     </div>
   );

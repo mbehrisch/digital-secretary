@@ -43,11 +43,23 @@ set -m
 backend=$!
 (cd frontend && exec npm run dev) </dev/null &
 frontend=$!
+# The reader and the intake sources. Without an API key it uses the fake model,
+# which reads nothing but lets the Inbox be tried end to end. It needs Neo4j:
+# the in-memory store is private to each process.
+worker=
+if [[ "${SECRETARY_STORE:-}" == neo4j ]]; then
+  if [[ -z "${SECRETARY_MODEL:-}" && -z "${ANTHROPIC_API_KEY:-}" && ! -s "${SECRETARY_ANTHROPIC_API_KEY_FILE:-/nonexistent}" ]]; then
+    export SECRETARY_MODEL=fake
+    echo "worker: no ANTHROPIC_API_KEY, using the fake model" >&2
+  fi
+  (cd worker && exec uv run python -m secretary_worker.main) </dev/null &
+  worker=$!
+fi
 set +m
 
 stop() {
   trap - EXIT INT TERM
-  kill -TERM -- "-$backend" "-$frontend" 2>/dev/null || true
+  kill -TERM -- "-$backend" "-$frontend" ${worker:+"-$worker"} 2>/dev/null || true
   wait 2>/dev/null || true
 }
 trap stop EXIT

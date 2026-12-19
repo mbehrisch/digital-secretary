@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from datetime import date
+from datetime import date, datetime
 from enum import Enum
 from typing import Any, Generic, TypeVar
 
@@ -14,6 +14,7 @@ from app.dao.base import NotFound
 from app.dao.neo4j import queries as q
 from app.dao.schema import JSON_FIELDS, LABELS, LINK_IDENTIFIES, LINK_WITH, REL_FIELDS
 from app.domain.models import (
+    ChatMessage,
     Contact,
     Deadline,
     DeadlineStatus,
@@ -22,6 +23,7 @@ from app.domain.models import (
     Entity,
     Fact,
     Item,
+    ModelRun,
     Node,
     Reference,
     Thread,
@@ -161,6 +163,9 @@ class ReferenceDAO(_Neo4jDAO[Reference], base.ReferenceDAO):
         rows = self._tx.run(q.linked("Reference", LINK_IDENTIFIES, Document), a=reference_id)
         return [_from_record(Document, r["n"]) for r in rows]
 
+    def for_thread(self, thread_id: str) -> list[Reference]:
+        return self._rows(q.references_for_thread(Reference), thread_id=thread_id)
+
 
 class DeadlineDAO(_Neo4jDAO[Deadline], base.DeadlineDAO):
     model = Deadline
@@ -182,12 +187,29 @@ class DraftDAO(_Neo4jDAO[Draft], base.DraftDAO):
     model = Draft
 
 
+class ChatDAO(_Neo4jDAO[ChatMessage], base.ChatDAO):
+    model = ChatMessage
+
+
 class UserDAO(_Neo4jDAO[User], base.UserDAO):
     model = User
 
 
 class FactDAO(_Neo4jDAO[Fact], base.FactDAO):
     model = Fact
+
+
+class ModelRunDAO(_Neo4jDAO[ModelRun], base.ModelRunDAO):
+    model = ModelRun
+
+    def usage_between(self, start: datetime, end: datetime) -> base.Usage:
+        rec = self._tx.run(q.model_usage_between(), start=start, end=end).single()
+        return base.Usage(
+            runs=rec["runs"],
+            input_tokens=rec["input_tokens"],
+            output_tokens=rec["output_tokens"],
+            cost_usd=round(rec["cost_usd"], 6),
+        )
 
 
 class Neo4jDatabase:
@@ -223,6 +245,8 @@ class Neo4jUnitOfWork(base.UnitOfWork):
         self.drafts = DraftDAO(self._tx)
         self.facts = FactDAO(self._tx)
         self.users = UserDAO(self._tx)
+        self.model_runs = ModelRunDAO(self._tx)
+        self.chat = ChatDAO(self._tx)
 
     def commit(self) -> None:
         self._tx.commit()

@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: "0 6 * * 1"  # Mondays: the dependency audit finds new advisories too
 
 permissions:
   contents: read
@@ -41,7 +43,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
-      - run: uv venv && uv pip install -e '.[dev]'
+      - run: uv venv && uv pip install -e '.[dev]'  # brings ../backend in, editable
       - run: uv run ruff check . && uv run ruff format --check .
       - run: uv run pytest -q
 
@@ -62,6 +64,26 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  audit:
+    # Known vulnerabilities in the locked Python and npm dependencies.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: Python (backend and worker)
+        run: |
+          for d in backend worker; do
+            (cd $d && uv export --format requirements-txt --no-hashes --no-emit-project -q) \
+              | grep -v -e '^-e' -e 'file://' > /tmp/req-$d.txt
+            uvx pip-audit -r /tmp/req-$d.txt --no-deps --disable-pip
+          done
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: npm (frontend)
+        working-directory: frontend
+        run: npm audit --omit=dev --audit-level=high
+
   images:
     needs: [backend, worker, frontend]
     runs-on: ubuntu-latest
@@ -69,12 +91,12 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build images
         run: |
-          docker build -t secretary-backend:ci backend
-          docker build -t secretary-worker:ci worker
+          docker build -t secretary-backend:ci -f backend/Dockerfile .
+          docker build -t secretary-worker:ci -f worker/Dockerfile .
           docker build -t secretary-frontend:ci frontend
       - name: Check the compose file
         working-directory: deploy
         run: |
-          printf 'SECRETARY_HOST=ci.local\nWIREGUARD_IP=127.0.0.1\nNEXTCLOUD_BACKUP_DIR=/tmp/nc\n' > .env
+          printf 'SECRETARY_HOST=ci.local\nWIREGUARD_IP=127.0.0.1\nNEXTCLOUD_BACKUP_DIR=/tmp/nc\nNEXTCLOUD_SECRETARY_DIR=/tmp/sec\n' > .env
           mkdir -p secrets && ./init-secrets.sh
           docker compose config -q

@@ -6,10 +6,12 @@ store means writing a new implementation that passes tests/test_dao_contract.py.
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from datetime import date
+from dataclasses import dataclass
+from datetime import date, datetime
 from typing import Generic, TypeVar
 
 from app.domain.models import (
+    ChatMessage,
     Contact,
     Deadline,
     DeadlineStatus,
@@ -18,6 +20,7 @@ from app.domain.models import (
     Entity,
     Fact,
     Item,
+    ModelRun,
     Node,
     Reference,
     Thread,
@@ -66,7 +69,10 @@ class ThreadDAO(NodeDAO[Thread]):
 
 
 class ItemDAO(NodeDAO[Item]):
-    pass
+    def find_external(self, source: str, external_id: str) -> Item | None:
+        """The item imported earlier from this Gmail message or folder path."""
+        found = self.list(source=source, external_id=external_id)
+        return found[0] if found else None
 
 
 class DocumentDAO(NodeDAO[Document]):
@@ -89,6 +95,10 @@ class ReferenceDAO(NodeDAO[Reference]):
     @abstractmethod
     def documents(self, reference_id: str) -> list[Document]: ...
 
+    @abstractmethod
+    def for_thread(self, thread_id: str) -> list[Reference]:
+        """References that identify a document of a letter in the thread, oldest first."""
+
 
 class DeadlineDAO(NodeDAO[Deadline]):
     @abstractmethod
@@ -110,6 +120,24 @@ class FactDAO(NodeDAO[Fact]):
     pass
 
 
+class ChatDAO(NodeDAO[ChatMessage]):
+    pass
+
+
+@dataclass(frozen=True)
+class Usage:
+    runs: int
+    input_tokens: int
+    output_tokens: int
+    cost_usd: float
+
+
+class ModelRunDAO(NodeDAO[ModelRun]):
+    @abstractmethod
+    def usage_between(self, start: datetime, end: datetime) -> Usage:
+        """Totals over runs created in [start, end). For the cost budget."""
+
+
 class UserDAO(NodeDAO[User]):
     # A handful of users at most, so lookups scan in Python and every store
     # gets them for free.
@@ -126,6 +154,9 @@ class UserDAO(NodeDAO[User]):
     def find_by_enrol_token_hash(self, token_hash: str) -> User | None:
         return next((u for u in self.list() if u.enrol_token_hash == token_hash), None)
 
+    def find_by_calendar_token_hash(self, token_hash: str) -> User | None:
+        return next((u for u in self.list() if u.calendar_token_hash == token_hash), None)
+
 
 class UnitOfWork(ABC):
     """One transaction across all DAOs.
@@ -134,7 +165,8 @@ class UnitOfWork(ABC):
         thread = uow.threads.create(Thread(...))
         uow.commit()
 
-    Leaving the block without commit() rolls back.
+    Leaving the block without commit() rolls back. After commit() the unit of
+    work is closed: read what the response needs before committing.
     """
 
     entities: EntityDAO
@@ -147,6 +179,8 @@ class UnitOfWork(ABC):
     drafts: DraftDAO
     facts: FactDAO
     users: UserDAO
+    model_runs: ModelRunDAO
+    chat: ChatDAO
 
     @abstractmethod
     def commit(self) -> None: ...

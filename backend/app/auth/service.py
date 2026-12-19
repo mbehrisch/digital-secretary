@@ -4,6 +4,7 @@ the fallback, one-time enrolment links created from the command line."""
 from __future__ import annotations
 
 import hashlib
+import hmac
 import secrets
 import time
 from collections import defaultdict
@@ -62,6 +63,22 @@ def create_user(
     uow.users.create(user)
     uri = pyotp.TOTP(user.totp_secret).provisioning_uri(name=email, issuer_name=RP_NAME)
     return user, token, uri
+
+
+def totp_step(secret: str, code: str, last_step: int | None) -> int | None:
+    """The time step the code belongs to (now, or one step either side for
+    clock drift), or None. Steps at or before last_step are spent."""
+    totp = pyotp.TOTP(secret)
+    code = code.strip()
+    if len(code) != totp.digits or not code.isdigit():
+        return None
+    current = totp.timecode(now())
+    for step in (current - 1, current, current + 1):
+        if last_step is not None and step <= last_step:
+            continue
+        if hmac.compare_digest(totp.generate_otp(step), code):
+            return step
+    return None
 
 
 class RateLimiter:
@@ -187,17 +204,17 @@ class AuthService:
     # --- fallback: email + TOTP code -----------------------------------------
 
     def authenticate_totp(self, uow: UnitOfWork, email: str, code: str) -> User:
+        """Checks the code and spends it: a code that worked once (or an older
+        one) is refused afterwards, so a code seen over a shoulder or in a log
+        cannot be used again in its 90-second window. The caller commits."""
         key = f"totp:{email.strip().lower()}"
         self.limiter.check(key)
         user = uow.users.find_by_email(email)
-        ok = bool(
-            user
-            and not user.disabled
-            and user.totp_secret
-            and pyotp.TOTP(user.totp_secret).verify(code.strip(), valid_window=1)
-        )
-        if not ok:
+        step = None
+        if user and not user.disabled and user.totp_secret:
+            step = totp_step(user.totp_secret, code, user.totp_last_step)
+        if step is None:
             self.limiter.fail(key)
             raise AuthError("Login failed.")
         self.limiter.reset(key)
-        return user  # type: ignore[return-value]
+        return uow.users.update(user.model_copy(update={"totp_last_step": step}))

@@ -34,4 +34,7 @@ find "$staging" "$target" -maxdepth 1 -type f -mtime +"$keep_days" \
 
 # Let Nextcloud index the new files (skip if occ is not on this host)
 if [[ -n "${NEXTCLOUD_OCC:-}" ]]; then $NEXTCLOUD_OCC files:scan --path="${NEXTCLOUD_SCAN_PATH:-}" >/dev/null; fi
+# Tell the app: the Today screen shows when the last backup succeeded.
+docker run --rm -v secretary_audit:/audit alpine \
+  sh -c "printf '{\"date\": \"%s\", \"done_at\": \"%s\"}\n' '$stamp' \"\$(date -u +%Y-%m-%dT%H:%M:%SZ)\" > /audit/backup-status.json"
 echo "backup $stamp done"

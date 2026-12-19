@@ -30,7 +30,12 @@ def _seed(db):
             Thread(title="Triplex taxes 2026", module="taxes", entity_id=ent.id)
         )
         item = uow.items.create(
-            Item(source=ItemSource.UPLOAD, title="Aanslag VPB", thread_id=th.id)
+            Item(
+                source=ItemSource.UPLOAD,
+                title="Aanslag VPB",
+                thread_id=th.id,
+                cover_sheet={"sender": "Belastingdienst", "amounts": [1200.5]},
+            )
         )
         doc = uow.documents.create(
             Document(
@@ -39,7 +44,6 @@ def _seed(db):
                 sha256="abc123",
                 item_id=item.id,
                 doc_date=date(2026, 11, 20),
-                cover_sheet={"sender": "Belastingdienst", "amounts": [1200.5]},
             )
         )
         uow.commit()
@@ -50,7 +54,10 @@ def test_create_get_roundtrip(db):
     ent, th, item, doc = _seed(db)
     with db.uow() as uow:
         got = uow.documents.get(doc.id)
-        assert got.cover_sheet == {"sender": "Belastingdienst", "amounts": [1200.5]}
+        assert uow.items.get(item.id).cover_sheet == {
+            "sender": "Belastingdienst",
+            "amounts": [1200.5],
+        }
         assert got.doc_date == date(2026, 11, 20)
         assert got.item_id == item.id
         assert got.created_at == doc.created_at
@@ -163,6 +170,30 @@ def test_references_link_documents(db):
         assert [d.id for d in uow.references.documents(ref.id)] == [doc.id]
 
 
+def test_references_for_thread(db):
+    _, th, item, doc = _seed(db)
+    with db.uow() as uow:
+        other = uow.items.create(Item(source=ItemSource.UPLOAD, title="Loose letter"))
+        loose = uow.documents.create(
+            Document(filename="x.pdf", storage_path="/x.pdf", sha256="x1", item_id=other.id)
+        )
+        second = uow.documents.create(
+            Document(filename="b.pdf", storage_path="/b.pdf", sha256="b1", item_id=item.id)
+        )
+        rsin = uow.references.create(Reference(kind="rsin", value="123456789"))
+        aanslag = uow.references.create(Reference(kind="aanslag", value="1234.56.789.V.65"))
+        uow.references.create(Reference(kind="case", value="unlinked"))
+        uow.references.link_document(rsin.id, doc.id)
+        uow.references.link_document(rsin.id, second.id)  # two documents, listed once
+        uow.references.link_document(aanslag.id, second.id)
+        stray = uow.references.create(Reference(kind="case", value="elsewhere"))
+        uow.references.link_document(stray.id, loose.id)
+        uow.commit()
+    with db.uow() as uow:
+        assert [r.id for r in uow.references.for_thread(th.id)] == [rsin.id, aanslag.id]
+        assert uow.references.for_thread("missing") == []
+
+
 def test_deadlines_due_between(db):
     _, th, _, doc = _seed(db)
     with db.uow() as uow:
@@ -233,3 +264,112 @@ def test_users_with_passkeys(db):
         assert uow.users.find_by_credential("abc").id == u.id
         assert uow.users.find_by_credential("zzz") is None
         assert uow.users.find_by_enrol_token_hash("h1").email == "other@example.nl"
+
+
+def test_items_found_by_external_id(db):
+    with db.uow() as uow:
+        uow.items.create(
+            Item(source=ItemSource.GMAIL, title="Aanslag", external_id="msg-1", sender="x@y.nl")
+        )
+        uow.commit()
+    with db.uow() as uow:
+        assert uow.items.find_external("gmail", "msg-1").sender == "x@y.nl"
+        assert uow.items.find_external("folder", "msg-1") is None
+        assert uow.items.find_external("gmail", "msg-2") is None
+
+
+def test_model_runs_usage_between(db):
+    from datetime import UTC, datetime, timedelta
+
+    from app.domain.models import ModelRun
+
+    _, th, item, _ = _seed(db)
+    t0 = datetime(2026, 12, 1, tzinfo=UTC)
+    with db.uow() as uow:
+        for i, day in enumerate([0, 5, 31]):
+            uow.model_runs.create(
+                ModelRun(
+                    purpose="read",
+                    model="claude-opus-5-5",
+                    prompt_version="read.v1",
+                    item_id=item.id,
+                    input_tokens=1000 * (i + 1),
+                    output_tokens=100,
+                    cost_usd=0.01 * (i + 1),
+                    created_at=t0 + timedelta(days=day),
+                )
+            )
+        uow.commit()
+    with db.uow() as uow:
+        dec = uow.model_runs.usage_between(t0, datetime(2027, 1, 1, tzinfo=UTC))
+        assert (dec.runs, dec.input_tokens, dec.output_tokens) == (2, 3000, 200)
+        assert abs(dec.cost_usd - 0.03) < 1e-9
+        empty = uow.model_runs.usage_between(t0 - timedelta(days=9), t0)
+        assert (empty.runs, empty.cost_usd) == (0, 0.0)
+        assert [r.item_id for r in uow.model_runs.list(item_id=item.id)] == [item.id] * 3
+
+
+def test_unit_of_work_is_closed_after_commit(db):
+    with db.uow() as uow:
+        uow.threads.create(Thread(title="t", module="taxes"))
+        uow.commit()
+        with pytest.raises(Exception):  # noqa: B017 (each store raises its own type)
+            uow.threads.list()
+
+
+def test_rule_fields_and_checklists_roundtrip(db):
+    from app.domain.models import ChecklistItem
+
+    with db.uow() as u:
+        ent = u.entities.create(Entity(name="GraphPolaris BV", calendar_rules=["taxes.vat-return"]))
+        th = u.threads.create(
+            Thread(
+                title="Objection",
+                module="taxes",
+                checklist=[ChecklistItem(text="File it"), ChecklistItem(text="Grounds", done=True)],
+            )
+        )
+        u.deadlines.create(Deadline(title="VAT", due=date(2027, 1, 31), rule_key="r|e|2026-Q4"))
+        u.deadlines.create(Deadline(title="Other", due=date(2027, 1, 31)))
+        u.commit()
+    with db.uow() as u:
+        assert u.entities.get(ent.id).calendar_rules == ["taxes.vat-return"]
+        assert [(c.text, c.done) for c in u.threads.get(th.id).checklist] == [
+            ("File it", False),
+            ("Grounds", True),
+        ]
+        assert [d.title for d in u.deadlines.list(rule_key="r|e|2026-Q4")] == ["VAT"]
+        assert u.deadlines.list(rule_key="r|e|2027-Q1") == []
+
+
+def test_empty_and_unset_lists_stay_apart(db):
+    with db.uow() as u:
+        a = u.items.create(Item(source=ItemSource.UPLOAD, title="a", corrections=[]))
+        b = u.items.create(Item(source=ItemSource.UPLOAD, title="b"))
+        u.commit()
+    with db.uow() as u:
+        assert u.items.get(a.id).corrections == []  # read right
+        assert u.items.get(b.id).corrections is None  # not decided
+
+
+def test_chat_messages_hang_on_threads(db):
+    from app.domain.models import ChatMessage, ChatRole, ChatStatus
+
+    with db.uow() as u:
+        th = u.threads.create(Thread(title="VPB 2025", module="taxes"))
+        q = u.chat.create(
+            ChatMessage(
+                thread_id=th.id, role=ChatRole.USER, text="When?", status=ChatStatus.PENDING
+            )
+        )
+        u.commit()
+    with db.uow() as u:
+        assert [m.id for m in u.chat.list(status=ChatStatus.PENDING)] == [q.id]
+        got = u.chat.get(q.id)
+        assert got.thread_id == th.id and got.role is ChatRole.USER
+        u.chat.update(got.model_copy(update={"status": ChatStatus.ANSWERED}))
+        u.chat.create(ChatMessage(thread_id=th.id, role=ChatRole.ASSISTANT, text="31 January."))
+        u.commit()
+    with db.uow() as u:
+        assert len(u.chat.list(thread_id=th.id)) == 2
+        assert u.chat.list(status=ChatStatus.PENDING) == []
