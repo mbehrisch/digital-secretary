@@ -9,6 +9,7 @@ export function Account({ me, onLoggedOut }: { me: Me; onLoggedOut: () => void }
   const keys = useLoad(() => api.get<PasskeyView[]>("/api/auth/passkeys"), []);
   const [error, setError] = useState<string | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
+  const [removed, setRemoved] = useState(false);
 
   const run = async (fn: () => Promise<unknown>) => {
     setError(null);
@@ -83,6 +84,7 @@ export function Account({ me, onLoggedOut }: { me: Me; onLoggedOut: () => void }
                           run(async () => {
                             setRemoving(null);
                             await api.del(`/api/auth/passkeys/${encodeURIComponent(k.id)}`);
+                            setRemoved(true);
                           })
                         }
                       >
@@ -112,6 +114,12 @@ export function Account({ me, onLoggedOut }: { me: Me; onLoggedOut: () => void }
           one, so a stolen session cannot plant a key. Your only passkey cannot be removed.
         </p>
       </section>
+      {removed && (
+        <p className="card late" role="status">
+          Passkey removed. If the device is lost, a browser on it may still be logged in: log out
+          everywhere below.
+        </p>
+      )}
       <section className="stack" style={{ marginTop: 28 }}>
         <h2>Sessions</h2>
         <p className="muted">
