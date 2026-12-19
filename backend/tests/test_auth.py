@@ -1,8 +1,10 @@
+from datetime import UTC, datetime
+
 import pyotp
 import pytest
 from fastapi.testclient import TestClient
 
-from app.auth.service import create_user
+from app.auth.service import create_user, totp_step
 from app.config import Settings
 from app.domain.models import Role, Thread
 from app.main import create_app
@@ -102,12 +104,14 @@ def test_unknown_passkey_is_refused(client):
 def test_totp_fallback_and_lockout(app, client):
     _, _, uri = _owner(app)
     totp = pyotp.parse_uri(uri)
-    ok = client.post(
-        "/api/auth/login/totp", json={"email": "michael@example.nl", "code": totp.now()}
-    )
+    code = totp.now()
+    ok = client.post("/api/auth/login/totp", json={"email": "michael@example.nl", "code": code})
     assert ok.status_code == 200
     client.cookies.clear()
-    for _ in range(5):
+    # The same code again is spent, even inside its time window.
+    again = client.post("/api/auth/login/totp", json={"email": "michael@example.nl", "code": code})
+    assert again.status_code == 401
+    for _ in range(4):
         bad = client.post(
             "/api/auth/login/totp", json={"email": "michael@example.nl", "code": "000000"}
         )
@@ -152,3 +156,15 @@ def test_cli_entities(tmp_path, monkeypatch, capsys):
     assert cli.main(["list-entities"]) == 0
     assert "Triplex Analytics B.V.\tcompany" in capsys.readouterr().out
     cli.get_settings.cache_clear()
+
+
+def test_totp_steps_allow_drift_and_are_spent():
+    secret = pyotp.random_base32()
+    t = pyotp.TOTP(secret)
+    current = t.timecode(datetime.now(UTC))
+    assert totp_step(secret, t.generate_otp(current - 1), None) == current - 1
+    assert totp_step(secret, f" {t.generate_otp(current + 1)} ", None) == current + 1
+    assert totp_step(secret, t.generate_otp(current - 2), None) is None
+    assert totp_step(secret, t.generate_otp(current), last_step=current) is None
+    assert totp_step(secret, t.generate_otp(current), last_step=current - 1) == current
+    assert totp_step(secret, "12345", None) is None and totp_step(secret, "abcdef", None) is None

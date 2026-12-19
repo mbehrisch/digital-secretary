@@ -55,6 +55,15 @@ def test_approve_then_export(client, thread):
     assert client.patch(f"/api/drafts/{d['id']}", json={"body": "x"}).status_code == 409
 
 
+def test_export_with_a_non_ascii_subject(client, thread):
+    d = written(client, thread["id"])
+    client.patch(f"/api/drafts/{d['id']}", json={"subject": "Bezwaar Łódź"})
+    client.post(f"/api/drafts/{d['id']}/approve")
+    r = client.get(f"/api/drafts/{d['id']}/export?format=txt")
+    assert r.status_code == 200
+    assert "filename*=UTF-8''Bezwaar%20%C5%81%C3%B3d%C5%BA.txt" in r.headers["content-disposition"]
+
+
 def test_editing_withdraws_approval(client, thread):
     d = written(client, thread["id"])
     client.post(f"/api/drafts/{d['id']}/approve")

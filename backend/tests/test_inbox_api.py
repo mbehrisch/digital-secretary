@@ -52,6 +52,14 @@ def test_original_is_served_with_safe_headers(client):
     assert r.content == b"<script>alert(1)</script>"
 
 
+def test_original_with_a_non_ascii_name():
+    from app.api.deps import content_disposition
+
+    value = content_disposition("inline", 'Łódź "brief".pdf')
+    assert value.startswith('inline; filename="__d_ _brief_.pdf"; ')
+    assert value.endswith("filename*=UTF-8''%C5%81%C3%B3d%C5%BA%20%22brief%22.pdf")
+
+
 def test_accept_into_new_thread_creates_graph_facts(client):
     app = client.app
     with app.state.db.uow() as u:

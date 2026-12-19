@@ -238,6 +238,7 @@ class User(Node):
     name: str
     role: Role = Role.MEMBER
     totp_secret: str | None = None  # fallback factor
+    totp_last_step: int | None = None  # last TOTP time step used; older codes are spent
     passkeys: list[Passkey] = Field(default_factory=list)
     enrol_token_hash: str | None = None  # one-time link to add a passkey
     enrol_expires_at: datetime | None = None

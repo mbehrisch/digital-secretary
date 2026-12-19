@@ -104,3 +104,33 @@ Left on purpose:
 - Budget months are counted between midnights UTC of Michael's month: a call
   made in the first hour of a month in Amsterdam counts to the month before.
   Pennies; not worth a time-zone-aware query.
+
+## 2026-12-19 18:58 UTC: review 5 (security pass, ahead of the M5 review)
+
+Checked: login (passkeys, TOTP fallback, lockout, sessions, enrol links),
+cross-site requests, headers on files the app serves, every place text from a
+letter or from the model reaches a header, a file name or a tool, the new
+search and reference endpoints.
+
+Changed:
+- A TOTP code could be used again within its 90-second window (pyotp's
+  `verify` does not remember). The last used time step is now stored on the
+  user and older codes are refused, so a code seen over a shoulder or in a
+  screen recording is spent once it has worked.
+- A draft whose subject had a letter outside Latin-1, such as Ł, broke the
+  export with a 500: the subject goes into the download's file name, and HTTP
+  headers are Latin-1. Downloads now send an
+  ASCII file name plus the real name in RFC 5987 form; originals use the same
+  helper.
+- Search matches the references Michael accepted, not only what the reader
+  proposed, so a corrected case number finds its letter.
+
+Left on purpose:
+- The login lockout lives in the backend process: a restart clears it. One
+  process, VPN only, and five tries per 15 minutes; a stored counter is not
+  worth it now.
+- Search scans letters through the DAO (a few hundred a year). A full-text
+  index can replace `app/search.py` behind the same function.
+- For the M5 review with Michael: the threat list (stolen laptop with a live
+  session, a hostile letter, a lost phone with the passkey, the server's
+  disk) and which of them the VPN, passkeys and the no-send rule cover.

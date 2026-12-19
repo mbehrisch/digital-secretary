@@ -89,6 +89,10 @@ with what was left on purpose.
 - **Chat** (`worker/secretary_worker/chat.py`, `tools.py`): Michael asks in a
   thread; the worker answers with Claude in its own tool loop. The tools only
   read, through DAO methods; none writes or sends.
+- **Search** (`backend/app/search.py`): one function for the search box
+  (`GET /api/search`) and the chat's search tool. Matches title, sender,
+  summary and references, including the ones Michael accepted
+  (`ReferenceDAO.for_thread` also feeds the thread's reference list).
 - **Calendar** (`backend/app/calendar.py`): deadlines in Europe/Amsterdam days;
   private ICS feed by a hashed token (`POST /api/calendar/feed` makes a new one).
 - **Modules** (`backend/app/modules.py`, `modules/<id>/manifest.yaml`): doc

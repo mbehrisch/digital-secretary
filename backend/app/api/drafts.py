@@ -7,7 +7,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from app import drafts
-from app.api.deps import PROTECTED, audit, current_user, get_or_404, uow
+from app.api.deps import PROTECTED, audit, content_disposition, current_user, get_or_404, uow
 from app.audit import AuditLog
 from app.auth.routes import require_owner
 from app.dao.base import NotFound, UnitOfWork
@@ -130,7 +130,7 @@ def export(
         content,
         media_type=media,
         headers={
-            "Content-Disposition": f'attachment; filename="{name}"',
+            "Content-Disposition": content_disposition("attachment", name),
             "X-Content-Type-Options": "nosniff",
         },
     )

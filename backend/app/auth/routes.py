@@ -178,6 +178,7 @@ def login_totp(body: TotpLogin, request: Request, response: Response) -> Me:
     with st.db.uow() as u:
         try:
             user = _service(request).authenticate_totp(u, body.email, body.code)
+            u.commit()
         except AuthError as e:
             st.audit.write("anonymous", "auth.login_failed", None, method="totp")
             raise _fail(e) from None

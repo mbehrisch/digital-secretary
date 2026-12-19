@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator
+from urllib.parse import quote
 
 from fastapi import Depends, HTTPException, Request
 
@@ -15,6 +16,15 @@ from app.modules import Module, load_modules
 
 # Every data route needs a session and, for writes, a same-origin request.
 PROTECTED = [Depends(check_origin), Depends(current_user)]
+
+
+def content_disposition(kind: str, filename: str) -> str:
+    """A header value safe for any file name: an ASCII fallback, plus the real
+    name in RFC 5987 form for browsers (Dutch letters have accents)."""
+    fallback = "".join(
+        c if c.isascii() and c.isprintable() and c not in '"\\' else "_" for c in filename
+    )
+    return f"{kind}; filename=\"{fallback}\"; filename*=UTF-8''{quote(filename, safe='')}"
 
 
 def uow(request: Request) -> Iterator[UnitOfWork]:

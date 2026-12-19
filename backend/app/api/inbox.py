@@ -10,7 +10,16 @@ from fastapi.responses import Response
 from pydantic import BaseModel
 
 from app import inbox, stats
-from app.api.deps import PROTECTED, audit, current_user, files, get_or_404, modules, uow
+from app.api.deps import (
+    PROTECTED,
+    audit,
+    content_disposition,
+    current_user,
+    files,
+    get_or_404,
+    modules,
+    uow,
+)
 from app.audit import AuditLog
 from app.dao.base import NotFound, UnitOfWork
 from app.domain.models import Document, Item, ItemSource, ItemStatus, User, now
@@ -172,9 +181,8 @@ def original(
     except (FileNotFoundError, ValueError):
         raise HTTPException(410, "original missing from the archive") from None
     disposition = "attachment" if download else "inline"
-    safe = doc.filename.encode("ascii", "replace").decode().replace('"', "")
     headers = {
-        "Content-Disposition": f'{disposition}; filename="{safe}"',
+        "Content-Disposition": content_disposition(disposition, doc.filename),
         "X-Content-Type-Options": "nosniff",
         "Cache-Control": "private, max-age=3600",
         # Browsers show PDFs in their own viewer, outside the page's origin, and
