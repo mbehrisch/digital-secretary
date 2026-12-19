@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import secrets
 from contextlib import asynccontextmanager
 
@@ -19,6 +20,23 @@ from app.dao.factory import build_store
 from app.files import LocalFileStore
 
 log = logging.getLogger("secretary.api")
+
+
+class _HideFeedTokens(logging.Filter):
+    """The calendar feed URL is its own password: keep it out of access logs."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.args, tuple):
+            record.args = tuple(
+                re.sub(r"/api/calendar/[^/?\s]+\.ics", "/api/calendar/***.ics", a)
+                if isinstance(a, str)
+                else a
+                for a in record.args
+            )
+        return True
+
+
+logging.getLogger("uvicorn.access").addFilter(_HideFeedTokens())
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:

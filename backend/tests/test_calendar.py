@@ -90,3 +90,21 @@ def test_ics_lines_are_folded_without_breaking_characters():
     assert folded.replace("\r\n ", "") == line
     out = ics([Deadline(title="x", due=date(2027, 1, 31))], {}, "https://s", "s")
     assert "DTEND;VALUE=DATE:20270201" in out and out.endswith("END:VCALENDAR\r\n")
+
+
+def test_feed_tokens_stay_out_of_access_logs():
+    import logging
+
+    from app.main import _HideFeedTokens
+
+    rec = logging.LogRecord(
+        "uvicorn.access",
+        logging.INFO,
+        "",
+        0,
+        '%s - "%s %s"',
+        ("1.2.3.4", "GET", "/api/calendar/abcDEF_123.ics"),
+        None,
+    )
+    _HideFeedTokens().filter(rec)
+    assert "abcDEF" not in rec.getMessage() and "/api/calendar/***.ics" in rec.getMessage()
