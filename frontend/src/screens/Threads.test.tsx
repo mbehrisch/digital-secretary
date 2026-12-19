@@ -82,3 +82,36 @@ test("moves a letter to another thread", async () => {
   await vi.waitFor(() => expect(go).toHaveBeenCalledWith("threads/t2"));
   expect(calls.find((c) => c.method === "POST")?.body).toEqual({ thread_id: "t2" });
 });
+
+test("adds and removes steps", async () => {
+  const detail = {
+    thread: { ...thread, checklist: [{ text: "File the objection", done: false }] },
+    items: [],
+    documents: [],
+    deadlines: [],
+    drafts: [],
+    facts: [],
+    contacts: [],
+    references: [],
+  };
+  const calls = mockFetch({
+    "GET /api/threads/t1": detail,
+    "GET /api/threads/t1/chat": [],
+    "PATCH /api/threads/t1": (body: unknown) => ({ ...thread, ...(body as object) }),
+  });
+  render(<ThreadView id="t1" go={() => {}} />);
+  fireEvent.change(await screen.findByLabelText("New step"), {
+    target: { value: "Call the adviser" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Add" }));
+  fireEvent.click(screen.getByRole("button", { name: "Remove step: File the objection" }));
+  await vi.waitFor(() => expect(calls.filter((c) => c.method === "PATCH")).toHaveLength(2));
+  const [add, remove] = calls.filter((c) => c.method === "PATCH").map((c) => c.body);
+  expect(add).toEqual({
+    checklist: [
+      { text: "File the objection", done: false },
+      { text: "Call the adviser", done: false },
+    ],
+  });
+  expect(remove).toEqual({ checklist: [] });
+});

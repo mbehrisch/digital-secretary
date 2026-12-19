@@ -51,12 +51,17 @@ class ThreadCreate(BaseModel):
     template: str | None = None  # a module thread template; its checklist is copied in
 
 
+class StepIn(BaseModel):
+    text: str = Field(min_length=1, max_length=300)
+    done: bool = False
+
+
 class ThreadPatch(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=200)
     status: ThreadStatus | None = None
     summary: str | None = None
     entity_id: str | None = None
-    checklist: list[ChecklistItem] | None = Field(default=None, max_length=50)
+    checklist: list[StepIn] | None = Field(default=None, max_length=50)
 
 
 class ThreadSummary(BaseModel):
@@ -182,7 +187,9 @@ def patch_thread(
     t = get_or_404(u.threads.get, thread_id, "thread")
     changes = body.model_dump(exclude_unset=True)
     if "checklist" in changes:
-        changes["checklist"] = body.checklist or []
+        changes["checklist"] = [
+            ChecklistItem(text=" ".join(c.text.split()), done=c.done) for c in body.checklist or []
+        ]
     if changes.get("entity_id"):
         get_or_404(u.entities.get, changes["entity_id"], "entity")
     t = u.threads.update(t.model_copy(update=changes))

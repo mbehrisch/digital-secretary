@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {
   api,
+  type ChecklistItem,
   originalUrl,
   type Entity,
   type Module,
@@ -351,36 +352,7 @@ export function ThreadView({ id, go }: { id: string; go: (path: string) => void 
         </div>
         <aside className="stack side">
           <ChatPanel threadId={thread.id} />
-          {thread.checklist.length > 0 && (
-            <section className="card" aria-labelledby="h-steps">
-              <h2 id="h-steps">
-                Steps{" "}
-                <span className="muted small">
-                  {thread.checklist.filter((c) => c.done).length} of {thread.checklist.length}
-                </span>
-              </h2>
-              <ul className="plain">
-                {thread.checklist.map((c, i) => (
-                  <li key={i}>
-                    <label className="check">
-                      <input
-                        type="checkbox"
-                        checked={c.done}
-                        onChange={(e) =>
-                          save({
-                            checklist: thread.checklist.map((x, j) =>
-                              j === i ? { ...x, done: e.target.checked } : x,
-                            ),
-                          })
-                        }
-                      />
-                      <span className={c.done ? "done" : ""}>{c.text}</span>
-                    </label>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
+          <Steps steps={thread.checklist} onChange={(checklist) => save({ checklist })} />
           <section className="card" aria-labelledby="h-deadlines">
             <h2 id="h-deadlines">Deadlines</h2>
             {deadlines.length === 0 && <p className="muted">None.</p>}
@@ -522,5 +494,72 @@ function MoveLetter({
         Cancel
       </button>
     </form>
+  );
+}
+
+/** The thread's checklist: tick, add and remove steps. */
+function Steps({
+  steps,
+  onChange,
+}: {
+  steps: ChecklistItem[];
+  onChange: (steps: ChecklistItem[]) => void;
+}) {
+  const [text, setText] = useState("");
+  return (
+    <section className="card" aria-labelledby="h-steps">
+      <h2 id="h-steps">
+        Steps{" "}
+        {steps.length > 0 && (
+          <span className="muted small">
+            {steps.filter((c) => c.done).length} of {steps.length}
+          </span>
+        )}
+      </h2>
+      <ul className="plain">
+        {steps.map((c, i) => (
+          <li key={i} className="step">
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={c.done}
+                onChange={(e) =>
+                  onChange(steps.map((x, j) => (j === i ? { ...x, done: e.target.checked } : x)))
+                }
+              />
+              <span className={c.done ? "done" : ""}>{c.text}</span>
+            </label>
+            <button
+              className="link small muted"
+              aria-label={`Remove step: ${c.text}`}
+              onClick={() => onChange(steps.filter((_, j) => j !== i))}
+            >
+              ×
+            </button>
+          </li>
+        ))}
+      </ul>
+      <form
+        className="row-wrap"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const t = text.trim();
+          if (!t) return;
+          onChange([...steps, { text: t, done: false }]);
+          setText("");
+        }}
+      >
+        <input
+          aria-label="New step"
+          placeholder="Add a step"
+          value={text}
+          maxLength={300}
+          onChange={(e) => setText(e.target.value)}
+        />
+        <button type="submit" className="btn" disabled={!text.trim()}>
+          Add
+        </button>
+      </form>
+    </section>
   );
 }

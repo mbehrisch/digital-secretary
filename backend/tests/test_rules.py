@@ -121,6 +121,12 @@ def test_thread_from_template_gets_its_checklist(client):
     items[0]["done"] = True
     p = client.patch(f"/api/threads/{t['id']}", json={"checklist": items}).json()
     assert p["checklist"][0]["done"] is True
+    added = client.patch(
+        f"/api/threads/{t['id']}", json={"checklist": [*items, {"text": "  Call the  adviser "}]}
+    ).json()
+    assert added["checklist"][-1] == {"text": "Call the adviser", "done": False}
+    empty = client.patch(f"/api/threads/{t['id']}", json={"checklist": [{"text": ""}]})
+    assert empty.status_code == 422
     wrong = client.post(
         "/api/threads", json={"title": "X", "module": "general", "template": "taxes.objection"}
     )

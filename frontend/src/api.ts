@@ -74,7 +74,7 @@ export type Thread = {
   status: ThreadStatus;
   summary: string;
   template: string | null;
-  checklist: { text: string; done: boolean }[];
+  checklist: ChecklistItem[];
   created_at: string;
 };
 export type ThreadSummary = {
@@ -111,6 +111,7 @@ export type Draft = {
   created_at: string;
   updated_at: string;
 };
+export type ChecklistItem = { text: string; done: boolean };
 export type Fact = { id: string; statement: string; source_document_id: string | null };
 export type Reference = { id: string; kind: string; value: string; label: string };
 

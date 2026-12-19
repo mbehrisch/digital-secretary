@@ -175,3 +175,4 @@ label.check { flex-direction: row; align-items: center; gap: 6px; }
 .btn.bad { color: var(--bad); border-color: currentColor; }
 .table td.right { text-align: right; }
 .filters { margin: 12px 0; }
+.step { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
