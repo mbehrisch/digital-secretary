@@ -11,19 +11,8 @@ from app.auth.routes import router as auth_router
 from app.auth.service import AuthService
 from app.auth.session import Signer
 from app.config import Settings, get_settings
+from app.dao.factory import build_store
 from app.files import LocalFileStore
-
-
-def build_store(settings: Settings):
-    if settings.store == "neo4j":
-        from app.dao.neo4j.store import Neo4jDatabase
-
-        db = Neo4jDatabase(settings.neo4j_uri, settings.neo4j_user, settings.neo4j_secret())
-        db.ensure_schema()
-        return db
-    from app.dao.memory.store import MemoryDatabase
-
-    return MemoryDatabase()
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:

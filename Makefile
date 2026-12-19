@@ -18,6 +18,8 @@ help: ## List the targets
 .PHONY: install
 install: backend/.venv/.installed worker/.venv/.installed frontend/node_modules/.installed ## Install dev dependencies (skipped when nothing changed)
 
+worker/.venv/.installed: backend/pyproject.toml  # the worker installs the backend too
+
 %/.venv/.installed: %/pyproject.toml
 	cd $* && uv venv -q --allow-existing && uv pip install -q -e '.[dev]'
 	touch $@
@@ -56,6 +58,10 @@ dev-backend: | backend/.env.dev ## Run the API with reload on :8000 (settings fr
 
 backend/.env.dev:
 	cp backend/.env.dev.example $@
+
+.PHONY: dev-worker
+dev-worker: | backend/.env.dev ## Run the worker (reader, watched folder) against the dev Neo4j
+	cd worker && set -a && source ../backend/.env.dev && set +a && uv run python -m secretary_worker.main
 
 .PHONY: dev-frontend
 dev-frontend: ## Run the Vite dev server (proxies /api to :8000)

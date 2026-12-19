@@ -19,7 +19,9 @@ services:
     networks: [edge, internal]
 
   backend:
-    build: ../backend
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
     image: secretary-backend:${SECRETARY_VERSION:-dev}
     restart: unless-stopped
     environment:
@@ -30,9 +32,12 @@ services:
       SECRETARY_AUDIT_DIR: /data/audit
       SECRETARY_HOST: ${SECRETARY_HOST}
       SECRETARY_SESSION_SECRET_FILE: /run/secrets/session_secret
+      SECRETARY_ORIGINALS_DIR: /data/originals
     secrets: [neo4j_password, session_secret]
+    group_add: ["${NEXTCLOUD_GID:-33}"]  # Nextcloud's group owns the Secretary folder
     volumes:
       - audit:/data/audit
+      - ${NEXTCLOUD_SECRETARY_DIR:?set NEXTCLOUD_SECRETARY_DIR in deploy/.env}:/data/originals
     read_only: true
     tmpfs: [/tmp]
     security_opt: ["no-new-privileges:true"]
@@ -43,14 +48,39 @@ services:
     networks: [internal]
 
   worker:
-    build: ../worker
+    build:
+      context: ..
+      dockerfile: worker/Dockerfile
     image: secretary-worker:${SECRETARY_VERSION:-dev}
     restart: unless-stopped
+    environment:
+      SECRETARY_ENV: prod
+      SECRETARY_STORE: neo4j
+      SECRETARY_NEO4J_URI: bolt://neo4j:7687
+      SECRETARY_NEO4J_PASSWORD_FILE: /run/secrets/neo4j_password
+      SECRETARY_AUDIT_DIR: /data/audit
+      SECRETARY_SESSION_SECRET_FILE: /run/secrets/session_secret
+      SECRETARY_ORIGINALS_DIR: /data/originals
+      SECRETARY_WATCH_DIR: /data/originals/Inbox
+      SECRETARY_ANTHROPIC_API_KEY_FILE: /run/secrets/anthropic_api_key
+      SECRETARY_MONTHLY_BUDGET_USD: ${SECRETARY_MONTHLY_BUDGET_USD:-50}
+      # Unset until docs/server-setup.md step 8 is done:
+      SECRETARY_GMAIL_TOKEN_FILE: ${SECRETARY_GMAIL_TOKEN_FILE:-}
+    secrets: [neo4j_password, session_secret, anthropic_api_key, gmail_token]
+    group_add: ["${NEXTCLOUD_GID:-33}"]
+    volumes:
+      - audit:/data/audit
+      - ${NEXTCLOUD_SECRETARY_DIR}:/data/originals
     read_only: true
     tmpfs: [/tmp]
     security_opt: ["no-new-privileges:true"]
     cap_drop: [ALL]
-    networks: [internal]
+    depends_on:
+      neo4j:
+        condition: service_healthy
+    # internal for Neo4j; egress for the Claude and Gmail APIs (outbound only,
+    # no published ports).
+    networks: [internal, egress]
 
   neo4j:
     image: neo4j:5-community
@@ -77,6 +107,10 @@ secrets:
     file: ./secrets/neo4j_password
   neo4j_auth:
     file: ./secrets/neo4j_auth  # "neo4j/<same password>"
+  anthropic_api_key:
+    file: ./secrets/anthropic_api_key
+  gmail_token:
+    file: ./secrets/gmail_token.json  # "{}" until Gmail is set up
 
 volumes:
   caddy_data:
@@ -86,4 +120,5 @@ volumes:
 networks:
   edge:
   internal:
-    internal: true  # no internet from backend/worker/neo4j until M2 needs the API
+    internal: true  # backend and neo4j have no internet
+  egress: {}  # the worker's way out, to the Claude and Gmail APIs

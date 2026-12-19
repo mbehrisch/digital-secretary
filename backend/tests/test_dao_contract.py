@@ -30,7 +30,12 @@ def _seed(db):
             Thread(title="Triplex taxes 2026", module="taxes", entity_id=ent.id)
         )
         item = uow.items.create(
-            Item(source=ItemSource.UPLOAD, title="Aanslag VPB", thread_id=th.id)
+            Item(
+                source=ItemSource.UPLOAD,
+                title="Aanslag VPB",
+                thread_id=th.id,
+                cover_sheet={"sender": "Belastingdienst", "amounts": [1200.5]},
+            )
         )
         doc = uow.documents.create(
             Document(
@@ -39,7 +44,6 @@ def _seed(db):
                 sha256="abc123",
                 item_id=item.id,
                 doc_date=date(2026, 11, 20),
-                cover_sheet={"sender": "Belastingdienst", "amounts": [1200.5]},
             )
         )
         uow.commit()
@@ -50,7 +54,10 @@ def test_create_get_roundtrip(db):
     ent, th, item, doc = _seed(db)
     with db.uow() as uow:
         got = uow.documents.get(doc.id)
-        assert got.cover_sheet == {"sender": "Belastingdienst", "amounts": [1200.5]}
+        assert uow.items.get(item.id).cover_sheet == {
+            "sender": "Belastingdienst",
+            "amounts": [1200.5],
+        }
         assert got.doc_date == date(2026, 11, 20)
         assert got.item_id == item.id
         assert got.created_at == doc.created_at

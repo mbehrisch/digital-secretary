@@ -36,7 +36,7 @@ EXTENSIONS = {
     "text/plain": ".txt",
     "message/rfc822": ".eml",
 }
-MAX_BYTES = 25 * 1024 * 1024
+MAX_BYTES = 20 * 1024 * 1024  # base64 for the model must stay under its 32 MB request limit
 
 
 class UnsupportedFile(ValueError):
@@ -50,8 +50,10 @@ def sniff_mime(data: bytes, filename: str) -> str:
             return mime
     if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
         return "image/webp"
+    if filename.lower().endswith(".eml") and b"\x00" not in data[:65536]:
+        return "message/rfc822"  # 8-bit mail in any charset; the parser decodes it
     if _is_text(data):
-        return "message/rfc822" if filename.lower().endswith(".eml") else "text/plain"
+        return "text/plain"
     raise UnsupportedFile(f"{filename}: only PDF, images, plain text and .eml files")
 
 
@@ -92,7 +94,13 @@ class FileStore(ABC):
 
 class LocalFileStore(FileStore):
     """Originals/YYYY/MM/<first 8 of the hash>-<name>. Written atomically, never
-    overwritten: the hash prefix makes names unique per content."""
+    overwritten: the hash prefix makes names unique per content.
+
+    Files are group-readable and -writable: the containers run with Nextcloud's
+    group (compose group_add), so Nextcloud can show, move and back them up."""
+
+    FILE_MODE = 0o664
+    DIR_MODE = 0o2775  # setgid: new folders keep the Nextcloud group
 
     def __init__(self, root: Path) -> None:
         self.root = root
@@ -110,13 +118,14 @@ class LocalFileStore(FileStore):
         target = self._resolve(rel)
         if target.exists():
             return rel
-        target.parent.mkdir(parents=True, exist_ok=True)
+        target.parent.mkdir(parents=True, exist_ok=True, mode=self.DIR_MODE)
         fd, tmp = tempfile.mkstemp(dir=target.parent, prefix=".incoming-")
         try:
             with os.fdopen(fd, "wb") as f:
                 f.write(data)
                 f.flush()
                 os.fsync(f.fileno())
+            os.chmod(tmp, self.FILE_MODE)
             os.replace(tmp, target)
         except BaseException:
             Path(tmp).unlink(missing_ok=True)

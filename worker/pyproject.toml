@@ -1,12 +1,23 @@
 [project]
 name = "secretary-worker"
 version = "0.1.0"
-description = "Digital secretary worker: intake jobs and the model pipeline"
+description = "Digital secretary worker: intake sources and the reading pipeline"
 requires-python = ">=3.12"
-dependencies = ["pydantic>=2.8"]
+# The worker uses the backend's domain objects, DAO interfaces and intake
+# service (secretary-backend), never the database directly.
+dependencies = [
+  "secretary-backend",
+  "pydantic>=2.8",
+  "pydantic-settings>=2.4",
+  "anthropic>=2.23",
+  "httpx>=0.27",
+]
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.6"]
+
+[tool.uv.sources]
+secretary-backend = { path = "../backend", editable = true }
 
 [build-system]
 requires = ["hatchling"]
@@ -22,3 +33,10 @@ target-version = "py312"
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "S"]
 ignore = ["S101"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["secretary_worker"]
+known-third-party = ["app"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

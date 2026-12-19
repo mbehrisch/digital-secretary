@@ -67,4 +67,4 @@ LINK_WITH = Rel("WITH", "Contact")  # (Thread)-[:WITH]->(Contact)
 LINK_IDENTIFIES = Rel("IDENTIFIES", "Document")  # (Reference)-[:IDENTIFIES]->(Document)
 
 # Fields stored as JSON strings because the store has no map properties.
-JSON_FIELDS: dict[type[Node], set[str]] = {Document: {"cover_sheet"}, User: {"passkeys"}}
+JSON_FIELDS: dict[type[Node], set[str]] = {Item: {"cover_sheet"}, User: {"passkeys"}}

@@ -81,7 +81,11 @@ class Item(Node):
     proposed_thread_id: str | None = None  # an existing thread
     proposed_thread_title: str | None = None  # or a new one with this title
     proposed_entity_id: str | None = None
+    # What the reader made of the whole item (letter, or email with its
+    # attachments): app/domain/cover_sheet.py, plus model and prompt version.
+    cover_sheet: dict = Field(default_factory=dict)
     attempts: int = 0  # reading attempts; the worker gives up after a few
+    next_attempt_at: datetime | None = None  # back off after a failed read
     error: str | None = None
 
 
@@ -90,10 +94,10 @@ class Document(Node):
     storage_path: str  # path in Nextcloud; originals never live in the graph
     sha256: str
     mime_type: str = "application/pdf"
+    # Filled from the item's cover sheet when it is accepted, for search.
     doc_type: str | None = None  # module document type, e.g. "taxes.assessment"
     sender: str | None = None
     doc_date: date | None = None
-    cover_sheet: dict = Field(default_factory=dict)  # structured extraction output
     item_id: str | None = None
 
 

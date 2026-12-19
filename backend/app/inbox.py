@@ -53,6 +53,8 @@ class AcceptRequest(BaseModel):
     references: list[AcceptedReference] = Field(default_factory=list)
     sender_name: str | None = None
     sender_organisation: str | None = None
+    doc_type: str | None = Field(default=None, max_length=80)
+    doc_date: date | None = None
 
     @model_validator(mode="after")
     def _one_thread(self) -> AcceptRequest:
@@ -109,6 +111,18 @@ def accept(uow: UnitOfWork, item_id: str, req: AcceptRequest, module_ids: set[st
     if req.sender_organisation or req.sender_name:
         contact = _find_or_create_contact(uow, req.sender_name or "", req.sender_organisation or "")
         uow.threads.add_contact(thread.id, contact.id)
+
+    sender = req.sender_organisation or req.sender_name
+    for doc in docs.values():
+        uow.documents.update(
+            doc.model_copy(
+                update={
+                    "doc_type": req.doc_type or doc.doc_type,
+                    "doc_date": req.doc_date or doc.doc_date,
+                    "sender": sender or doc.sender,
+                }
+            )
+        )
 
     return uow.items.update(
         item.model_copy(

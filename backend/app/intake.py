@@ -39,10 +39,12 @@ def ingest(
     external_id: str | None = None,
     sender: str | None = None,
     file_under: str | None = None,
+    module_hint: str | None = None,
 ) -> Ingested:
     """One Item holding a Document per new part. A part whose bytes are already
     archived is skipped; if nothing new is left, no Item is created.
     file_under is a thread Michael picked at upload; the reader keeps it.
+    module_hint comes from where it arrived, e.g. the Gmail label secretary/taxes.
     The caller commits. A rollback can leave a stored file with no Document;
     it is content-addressed, so the next try reuses it."""
     result = Ingested(item=None)
@@ -78,6 +80,7 @@ def ingest(
             external_id=external_id,
             sender=sender,
             proposed_thread_id=file_under,
+            proposed_module=module_hint,
         )
     )
     for part, mime, digest in accepted:

@@ -16,7 +16,7 @@ from app.audit import AuditLog
 from app.auth.service import create_user, new_enrol_token
 from app.config import get_settings
 from app.domain.models import Role
-from app.main import build_store
+from app.dao.factory import build_store
 
 
 def main(argv: list[str] | None = None) -> int:
