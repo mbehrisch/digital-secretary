@@ -108,23 +108,25 @@ with what was left on purpose.
 Needs Docker, Python 3.12+ with `uv`, Node 22.
 
 ```sh
-# 1. Neo4j only, on localhost
-docker compose -f deploy/docker-compose.dev.yml up -d
-
-# 2. Backend (terminal 1)
-cd backend
-uv venv && uv pip install -e '.[dev]'
-cp .env.dev.example .env.dev
-set -a; source .env.dev; set +a
-uv run uvicorn app.main:app --reload --port 8000
-
-# 3. Your account (once, same shell settings as step 2)
-uv run python -m app.cli create-owner --email you@example.nl --name Michael
-#    open the printed link (http://localhost:5173/enrol#...) once step 4 runs
-
-# 4. Frontend (terminal 2)
-cd frontend && npm ci && npm run dev      # http://localhost:5173, proxies /api
+docker compose -f deploy/docker-compose.dev.yml up -d   # Neo4j on localhost
+export ANTHROPIC_API_KEY=...   # optional; without it the worker uses the fake model
+make dev                       # installs, then backend :8000, worker, frontend :5173
 ```
+
+`make dev` creates `backend/.env.dev` from the example if it is missing (copy
+it again after new settings appear in the example). Once, for an account, in
+another shell:
+
+```sh
+cd backend && set -a && source .env.dev && set +a
+uv run python -m app.cli create-owner --email you@example.nl --name Michael
+uv run python -m app.cli add-entity --name "Triplex Analytics B.V."
+```
+
+Open the printed link (http://localhost:5173/enrol#...) to add a passkey.
+By hand instead of `make dev`: `uv run uvicorn app.main:app --reload --port
+8000` in `backend/`, `uv run python -m secretary_worker.main` in `worker/`
+(same environment), `npm run dev` in `frontend/`.
 
 Browsers allow passkeys on plain `http://localhost`, so local runs need no
 certificate. `SECRETARY_DEV_ORIGIN` must match the address in the browser.
