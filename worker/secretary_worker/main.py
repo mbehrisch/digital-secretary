@@ -87,11 +87,15 @@ class Worker:
     def stop(self, *_: object) -> None:
         self.running = False
 
-    def tick(self) -> None:
+    def beat(self) -> None:
         self.heartbeat.write_text(str(time.time()))
+
+    def tick(self) -> None:
+        self.beat()
         for job in self.jobs:
             job()
         while self.running:  # read everything that is due, then wait
+            self.beat()  # a long batch must not look like a hung worker
             try:
                 if self.reader.read_next() is None:
                     break

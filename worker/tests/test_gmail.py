@@ -62,3 +62,18 @@ def test_imports_labelled_messages_once(db, files, audit):
     assert item.sender.startswith("Belastingdienst")
     assert [d.mime_type for d in docs] == ["message/rfc822", "application/pdf"]
     assert json.loads(json.dumps(item.model_dump(mode="json")))  # serialisable
+
+
+def test_unimportable_message_is_not_fetched_again(db, files, audit, monkeypatch):
+    import secretary_worker.gmail as g
+
+    calls = []
+    token = {"client_id": "c", "client_secret": "s", "refresh_token": "r1"}
+    src = GmailSource(db, files, audit, GmailClient(token, fake_google(calls)))
+
+    class Nothing:
+        item, refused = None, ["too large"]
+
+    monkeypatch.setattr(g, "ingest", lambda *a, **k: Nothing)
+    assert src.poll() == 0 and src.poll() == 0
+    assert sum(p.endswith("/messages/m1") for p in calls) == 1

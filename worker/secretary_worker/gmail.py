@@ -106,6 +106,9 @@ class GmailSource:
         self.db, self.files, self.audit, self.client = db, files, audit, client
         self.prefix = prefix
         self.since_days = since_days
+        # Messages that gave no item (too large, nothing importable): not fetched
+        # again while the worker runs. The next start tries them once more.
+        self._skipped: set[str] = set()
 
     @classmethod
     def from_settings(cls, db, files: FileStore, audit: AuditLog, settings) -> GmailSource:
@@ -120,13 +123,18 @@ class GmailSource:
                 continue
             module_hint = name[len(self.prefix) :].split("/")[0].strip().lower() or None
             for mid in self.client.message_ids(label["id"], f"newer_than:{self.since_days}d"):
+                if mid in self._skipped:
+                    continue
                 with self.db.uow() as u:
                     if u.items.find_external(ItemSource.GMAIL.value, mid):
                         continue
-                created += self._import(mid, module_hint)
+                if self._import(mid, module_hint):
+                    created += 1
+                else:
+                    self._skipped.add(mid)
         return created
 
-    def _import(self, message_id: str, module_hint: str | None) -> int:
+    def _import(self, message_id: str, module_hint: str | None) -> bool:
         raw = self.client.raw(message_id)
         subject = emails.subject(raw) or "(no subject)"
         parts = [Part(safe_name(subject, "message/rfc822"), raw)]
@@ -150,8 +158,9 @@ class GmailSource:
             u.commit()
         if got.item:
             self.audit.write("worker", "item.gmail", got.item.id, label=module_hint)
-            return 1
-        return 0
+            return True
+        log.warning("message %s not imported: %s", message_id, "; ".join(got.refused))
+        return False
 
 
 # -- one-time consent ---------------------------------------------------------
