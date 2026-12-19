@@ -102,9 +102,10 @@ def _decide(fn, u: UnitOfWork, log: AuditLog, user: User, item_id: str, action: 
         raise HTTPException(404, f"not found: {e}") from None
     except inbox.InboxError as e:
         raise HTTPException(409, str(e)) from None
+    view = _view(u, item)  # before commit: a committed unit of work is closed
     u.commit()
     log.write(user.id, action, item.id, thread=item.thread_id)
-    return _view(u, item)
+    return view
 
 
 @router.post("/items/{item_id}/accept", response_model=ItemView)

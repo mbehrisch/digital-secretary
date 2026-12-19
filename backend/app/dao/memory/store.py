@@ -206,6 +206,26 @@ class MemoryDatabase:
         return MemoryUnitOfWork(self)
 
 
+_DAO_NAMES = (
+    "entities",
+    "threads",
+    "items",
+    "documents",
+    "references",
+    "deadlines",
+    "contacts",
+    "drafts",
+    "facts",
+    "users",
+    "model_runs",
+)
+
+
+class _Closed:
+    def __getattr__(self, name: str):
+        raise RuntimeError("unit of work already committed")
+
+
 class MemoryUnitOfWork(base.UnitOfWork):
     def __init__(self, db: MemoryDatabase) -> None:
         self._db = db
@@ -224,6 +244,8 @@ class MemoryUnitOfWork(base.UnitOfWork):
 
     def commit(self) -> None:
         self._db.data = copy.deepcopy(self._work)
+        for name in _DAO_NAMES:  # like a committed Neo4j transaction: closed
+            setattr(self, name, _Closed())
 
     def rollback(self) -> None:
         pass  # uncommitted work is simply dropped with this object

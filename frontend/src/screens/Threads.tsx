@@ -1,0 +1,291 @@
+import { useState } from "react";
+import {
+  api,
+  originalUrl,
+  type Entity,
+  type Module,
+  type Thread,
+  type ThreadDetail,
+  type ThreadStatus,
+  type ThreadSummary,
+} from "../api";
+import { MODULE_COLOURS, day, dueLabel, daysUntil, useLoad, when } from "../util";
+
+const STATUS_LABEL: Record<ThreadStatus, string> = {
+  open: "Open",
+  waiting: "Waiting on others",
+  closed: "Closed",
+};
+
+export function Threads({ go }: { go: (path: string) => void }) {
+  const [status, setStatus] = useState<ThreadStatus | "">("open");
+  const list = useLoad(
+    () => api.get<ThreadSummary[]>(`/api/threads${status ? `?status=${status}` : ""}`),
+    [status],
+  );
+  const modules = useLoad(() => api.get<Module[]>("/api/modules"), []);
+  const entities = useLoad(() => api.get<Entity[]>("/api/entities"), []);
+  const [creating, setCreating] = useState(false);
+
+  return (
+    <>
+      <header className="page-head">
+        <div>
+          <h1>Threads</h1>
+          <p className="muted">One thread per matter: its letters, deadlines and drafts.</p>
+        </div>
+        <button className="btn" onClick={() => setCreating(!creating)}>
+          New thread
+        </button>
+      </header>
+      {creating && modules.data && entities.data && (
+        <NewThread
+          modules={modules.data}
+          entities={entities.data}
+          onCreated={(t) => go(`threads/${t.id}`)}
+        />
+      )}
+      <div className="tabs" role="tablist" aria-label="Thread status">
+        {(["open", "waiting", "closed", ""] as const).map((s) => (
+          <button
+            key={s || "all"}
+            role="tab"
+            aria-selected={status === s}
+            className={status === s ? "tab active" : "tab"}
+            onClick={() => setStatus(s)}
+          >
+            {s ? STATUS_LABEL[s] : "All"}
+          </button>
+        ))}
+      </div>
+      {list.error && <p className="error">{list.error}</p>}
+      {list.data && list.data.length === 0 && <p className="muted">No threads here yet.</p>}
+      <table className="table">
+        <thead>
+          <tr>
+            <th scope="col">Thread</th>
+            <th scope="col">Module</th>
+            <th scope="col">For</th>
+            <th scope="col">Items</th>
+            <th scope="col">Next deadline</th>
+          </tr>
+        </thead>
+        <tbody>
+          {list.data?.map(({ thread, items, open_deadlines, next_due }) => (
+            <tr key={thread.id}>
+              <td>
+                <a href={`#/threads/${thread.id}`}>{thread.title}</a>
+              </td>
+              <td>
+                <span className="dot" style={{ background: MODULE_COLOURS[thread.module] ?? "#62656D" }} />
+                {modules.data?.find((m) => m.id === thread.module)?.name ?? thread.module}
+              </td>
+              <td>{entities.data?.find((e) => e.id === thread.entity_id)?.name ?? ""}</td>
+              <td>{items}</td>
+              <td>
+                {next_due ? (
+                  <span className={daysUntil(next_due) <= 7 ? "due-soon" : ""}>
+                    {day(next_due)} <span className="muted small">({dueLabel(next_due)})</span>
+                    {open_deadlines > 1 && <span className="muted small"> +{open_deadlines - 1}</span>}
+                  </span>
+                ) : (
+                  <span className="muted">none</span>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </>
+  );
+}
+
+function NewThread(props: { modules: Module[]; entities: Entity[]; onCreated: (t: Thread) => void }) {
+  const [title, setTitle] = useState("");
+  const [module, setModule] = useState(props.modules[0]?.id ?? "general");
+  const [entityId, setEntityId] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <form
+      className="card grid2"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        try {
+          props.onCreated(
+            await api.post<Thread>("/api/threads", { title, module, entity_id: entityId || null }),
+          );
+        } catch (err) {
+          setError((err as Error).message);
+        }
+      }}
+    >
+      <label className="span2">
+        Title
+        <input value={title} onChange={(e) => setTitle(e.target.value)} required />
+      </label>
+      <label>
+        Module
+        <select value={module} onChange={(e) => setModule(e.target.value)}>
+          {props.modules.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        For
+        <select value={entityId} onChange={(e) => setEntityId(e.target.value)}>
+          <option value="">Nobody in particular</option>
+          {props.entities.map((x) => (
+            <option key={x.id} value={x.id}>
+              {x.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      {error && <p className="error span2">{error}</p>}
+      <div className="span2">
+        <button className="btn pri" type="submit" disabled={!title.trim()}>
+          Create thread
+        </button>
+      </div>
+    </form>
+  );
+}
+
+type Entry = { at: string; kind: string; node: React.ReactNode };
+
+export function ThreadView({ id, go }: { id: string; go: (path: string) => void }) {
+  const detail = useLoad(() => api.get<ThreadDetail>(`/api/threads/${id}`), [id]);
+  const [error, setError] = useState<string | null>(null);
+  if (detail.error) return <p className="error">{detail.error}</p>;
+  if (!detail.data) return null;
+  const { thread, items, documents, deadlines, drafts, contacts, facts } = detail.data;
+
+  const setStatus = async (status: ThreadStatus) => {
+    try {
+      await api.patch(`/api/threads/${id}`, { status });
+      detail.reload();
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
+
+  const timeline: Entry[] = [
+    ...items.map((i) => ({
+      at: i.received_at,
+      kind: "Letter",
+      node: (
+        <>
+          <strong>{i.title}</strong>
+          {i.cover_sheet.summary && <p>{i.cover_sheet.summary}</p>}
+          <ul className="plain inline">
+            {documents
+              .filter((d) => d.item_id === i.id)
+              .map((d) => (
+                <li key={d.id}>
+                  <a href={originalUrl(d.id)} target="_blank" rel="noopener noreferrer">
+                    {d.filename}
+                  </a>
+                </li>
+              ))}
+          </ul>
+        </>
+      ),
+    })),
+    ...drafts.map((d) => ({
+      at: d.created_at,
+      kind: `Draft (${d.status})`,
+      node: <strong>{d.subject}</strong>,
+    })),
+  ].sort((a, b) => b.at.localeCompare(a.at));
+
+  return (
+    <>
+      <p>
+        <button className="link" onClick={() => go("threads")}>
+          ← All threads
+        </button>
+      </p>
+      <header className="page-head">
+        <div>
+          <h1>{thread.title}</h1>
+          <p className="muted">
+            <span className="dot" style={{ background: MODULE_COLOURS[thread.module] ?? "#62656D" }} />
+            {thread.module} · {STATUS_LABEL[thread.status]} · since {day(thread.created_at)}
+          </p>
+        </div>
+        <div className="row-wrap">
+          {thread.status !== "closed" && (
+            <button className="btn" onClick={() => setStatus("closed")}>
+              Close thread
+            </button>
+          )}
+          {thread.status === "open" && (
+            <button className="btn" onClick={() => setStatus("waiting")}>
+              Mark waiting
+            </button>
+          )}
+          {thread.status !== "open" && (
+            <button className="btn" onClick={() => setStatus("open")}>
+              Reopen
+            </button>
+          )}
+        </div>
+      </header>
+      {error && <p className="error">{error}</p>}
+      <div className="split">
+        <section className="stack list" aria-label="Timeline">
+          {timeline.length === 0 && <p className="muted">Nothing in this thread yet.</p>}
+          {timeline.map((e, i) => (
+            <article className="card" key={i}>
+              <div className="meta muted">
+                <span className="chip">{e.kind}</span>
+                {when(e.at)}
+              </div>
+              {e.node}
+            </article>
+          ))}
+        </section>
+        <aside className="stack side">
+          <section className="card" aria-labelledby="h-deadlines">
+            <h2 id="h-deadlines">Deadlines</h2>
+            {deadlines.length === 0 && <p className="muted">None.</p>}
+            <ul className="plain">
+              {deadlines.map((d) => (
+                <li key={d.id} className={d.status !== "open" ? "done" : daysUntil(d.due) <= 7 ? "due-soon" : ""}>
+                  <strong>{day(d.due)}</strong> {d.title}{" "}
+                  {d.status === "open" ? <span className="muted small">({dueLabel(d.due)})</span> : <span className="muted small">({d.status})</span>}
+                </li>
+              ))}
+            </ul>
+          </section>
+          {contacts.length > 0 && (
+            <section className="card" aria-labelledby="h-contacts">
+              <h2 id="h-contacts">With</h2>
+              <ul className="plain">
+                {contacts.map((c) => (
+                  <li key={c.id}>
+                    {c.name}
+                    {c.organisation && c.organisation !== c.name && <span className="muted"> · {c.organisation}</span>}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {facts.length > 0 && (
+            <section className="card" aria-labelledby="h-facts">
+              <h2 id="h-facts">Known facts</h2>
+              <ul className="plain">
+                {facts.map((f) => (
+                  <li key={f.id}>{f.statement}</li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </aside>
+      </div>
+    </>
+  );
+}

@@ -3,6 +3,8 @@
   docker compose exec backend python -m app.cli create-owner --email m@x.nl --name Michael
   docker compose exec backend python -m app.cli enrol-link --email m@x.nl
   docker compose exec backend python -m app.cli list-users
+  docker compose exec backend python -m app.cli add-entity --name "Triplex Analytics B.V."
+  docker compose exec backend python -m app.cli list-entities
 
 Accounts are only ever created here, never through the web app.
 """
@@ -16,7 +18,7 @@ from app.audit import AuditLog
 from app.auth.service import create_user, new_enrol_token
 from app.config import get_settings
 from app.dao.factory import build_store
-from app.domain.models import Role
+from app.domain.models import Entity, Role
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -29,6 +31,10 @@ def main(argv: list[str] | None = None) -> int:
     e = sub.add_parser("enrol-link", help="new one-time link to add a passkey")
     e.add_argument("--email", required=True)
     sub.add_parser("list-users")
+    a = sub.add_parser("add-entity", help="a company or person the secretary works for")
+    a.add_argument("--name", required=True)
+    a.add_argument("--kind", choices=["company", "person"], default="company")
+    sub.add_parser("list-entities")
     args = p.parse_args(argv)
 
     settings = get_settings()
@@ -58,6 +64,18 @@ def main(argv: list[str] | None = None) -> int:
             u.commit()
             audit.write("cli", "user.enrol_link", user.id)
             print(f"Passkey link, valid 24 hours:\n  {link}{token}")
+        elif args.cmd == "add-entity":
+            name = args.name.strip()
+            if any(e.name.lower() == name.lower() for e in u.entities.list()):
+                print("that entity exists already", file=sys.stderr)
+                return 1
+            ent = u.entities.create(Entity(name=name, kind=args.kind))
+            u.commit()
+            audit.write("cli", "entity.create", ent.id, name=name)
+            print(f"Added {ent.name} ({ent.kind}).")
+        elif args.cmd == "list-entities":
+            for e in u.entities.list():
+                print(f"{e.name}\t{e.kind}")
         else:
             for x in u.users.list():
                 print(f"{x.email}\t{x.role.value}\t{len(x.passkeys)} passkey(s)")

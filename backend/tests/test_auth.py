@@ -137,3 +137,18 @@ def test_cross_site_post_is_refused(client):
 def test_tampered_session_cookie_is_refused(client):
     client.cookies.set("secretary_session", "not-a-valid-token", path="/api")
     assert client.get("/api/auth/me").status_code == 401
+
+
+def test_cli_entities(tmp_path, monkeypatch, capsys):
+    from app import cli
+    from app.dao.memory.store import MemoryDatabase
+
+    db = MemoryDatabase()
+    monkeypatch.setattr(cli, "build_store", lambda s: db)
+    monkeypatch.setenv("SECRETARY_AUDIT_DIR", str(tmp_path))
+    cli.get_settings.cache_clear()
+    assert cli.main(["add-entity", "--name", "Triplex Analytics B.V."]) == 0
+    assert cli.main(["add-entity", "--name", "triplex analytics b.v."]) == 1
+    assert cli.main(["list-entities"]) == 0
+    assert "Triplex Analytics B.V.\tcompany" in capsys.readouterr().out
+    cli.get_settings.cache_clear()

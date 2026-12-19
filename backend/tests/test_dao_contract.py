@@ -283,3 +283,11 @@ def test_model_runs_usage_between(db):
         empty = uow.model_runs.usage_between(t0 - timedelta(days=9), t0)
         assert (empty.runs, empty.cost_usd) == (0, 0.0)
         assert [r.item_id for r in uow.model_runs.list(item_id=item.id)] == [item.id] * 3
+
+
+def test_unit_of_work_is_closed_after_commit(db):
+    with db.uow() as uow:
+        uow.threads.create(Thread(title="t", module="taxes"))
+        uow.commit()
+        with pytest.raises(Exception):  # noqa: B017 (each store raises its own type)
+            uow.threads.list()

@@ -153,7 +153,8 @@ class UnitOfWork(ABC):
         thread = uow.threads.create(Thread(...))
         uow.commit()
 
-    Leaving the block without commit() rolls back.
+    Leaving the block without commit() rolls back. After commit() the unit of
+    work is closed: read what the response needs before committing.
     """
 
     entities: EntityDAO
