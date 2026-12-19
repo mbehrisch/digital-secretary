@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import {
   api,
   type ChecklistItem,
+  type Deadline,
   originalUrl,
   type Entity,
   type Module,
@@ -354,25 +355,12 @@ export function ThreadView({ id, go }: { id: string; go: (path: string) => void 
           <ChatPanel threadId={thread.id} />
           <Notes key={thread.id} value={thread.summary} onSave={(summary) => save({ summary })} />
           <Steps steps={thread.checklist} onChange={(checklist) => save({ checklist })} />
-          <section className="card" aria-labelledby="h-deadlines">
-            <h2 id="h-deadlines">Deadlines</h2>
-            {deadlines.length === 0 && <p className="muted">None.</p>}
-            <ul className="plain">
-              {deadlines.map((d) => (
-                <li
-                  key={d.id}
-                  className={d.status !== "open" ? "done" : daysUntil(d.due) <= 7 ? "due-soon" : ""}
-                >
-                  <strong>{day(d.due)}</strong> {d.title}{" "}
-                  {d.status === "open" ? (
-                    <span className="muted small">({dueLabel(d.due)})</span>
-                  ) : (
-                    <span className="muted small">({d.status})</span>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </section>
+          <ThreadDeadlines
+            threadId={thread.id}
+            deadlines={deadlines}
+            onChange={detail.reload}
+            onError={setError}
+          />
           {contacts.length > 0 && (
             <section className="card" aria-labelledby="h-contacts">
               <h2 id="h-contacts">With</h2>
@@ -565,7 +553,7 @@ function Steps({
           maxLength={300}
           onChange={(e) => setText(e.target.value)}
         />
-        <button type="submit" className="btn" disabled={!text.trim()}>
+        <button type="submit" className="btn" aria-label="Add step" disabled={!text.trim()}>
           Add
         </button>
       </form>
@@ -645,6 +633,95 @@ function Notes({ value, onSave }: { value: string; onSave: (notes: string) => vo
           </button>
         </div>
       )}
+    </section>
+  );
+}
+
+/** The thread's deadlines: tick one off, or add one that came by phone. */
+function ThreadDeadlines({
+  threadId,
+  deadlines,
+  onChange,
+  onError,
+}: {
+  threadId: string;
+  deadlines: Deadline[];
+  onChange: () => void;
+  onError: (message: string) => void;
+}) {
+  const [title, setTitle] = useState("");
+  const [due, setDue] = useState("");
+  const call = async (fn: () => Promise<unknown>) => {
+    try {
+      await fn();
+      onChange();
+    } catch (e) {
+      onError((e as Error).message);
+    }
+  };
+  return (
+    <section className="card" aria-labelledby="h-deadlines">
+      <h2 id="h-deadlines">Deadlines</h2>
+      {deadlines.length === 0 && <p className="muted">None.</p>}
+      <ul className="plain">
+        {deadlines.map((d) => (
+          <li
+            key={d.id}
+            className={d.status !== "open" ? "done" : daysUntil(d.due) <= 7 ? "due-soon" : ""}
+          >
+            <strong>{day(d.due)}</strong> {d.title}{" "}
+            {d.status === "open" ? (
+              <>
+                <span className="muted small">({dueLabel(d.due)})</span>{" "}
+                <button
+                  className="link small"
+                  aria-label={`Mark done: ${d.title}`}
+                  onClick={() =>
+                    call(() => api.patch(`/api/deadlines/${d.id}`, { status: "done" }))
+                  }
+                >
+                  Done
+                </button>
+              </>
+            ) : (
+              <span className="muted small">({d.status})</span>
+            )}
+          </li>
+        ))}
+      </ul>
+      <form
+        className="row-wrap"
+        onSubmit={(e) => {
+          e.preventDefault();
+          call(async () => {
+            await api.post("/api/deadlines", { title: title.trim(), due, thread_id: threadId });
+            setTitle("");
+            setDue("");
+          });
+        }}
+      >
+        <input
+          aria-label="New deadline"
+          placeholder="Add a deadline"
+          value={title}
+          maxLength={200}
+          onChange={(e) => setTitle(e.target.value)}
+        />
+        <input
+          type="date"
+          aria-label="Due on"
+          value={due}
+          onChange={(e) => setDue(e.target.value)}
+        />
+        <button
+          type="submit"
+          className="btn"
+          aria-label="Add deadline"
+          disabled={!title.trim() || !due}
+        >
+          Add
+        </button>
+      </form>
     </section>
   );
 }

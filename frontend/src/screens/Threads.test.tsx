@@ -103,7 +103,7 @@ test("adds and removes steps", async () => {
   fireEvent.change(await screen.findByLabelText("New step"), {
     target: { value: "Call the adviser" },
   });
-  fireEvent.click(screen.getByRole("button", { name: "Add" }));
+  fireEvent.click(screen.getByRole("button", { name: "Add step" }));
   fireEvent.click(screen.getByRole("button", { name: "Remove step: File the objection" }));
   await vi.waitFor(() => expect(calls.filter((c) => c.method === "PATCH")).toHaveLength(2));
   const [add, remove] = calls.filter((c) => c.method === "PATCH").map((c) => c.body);
@@ -144,4 +144,36 @@ test("saves notes and renames the thread", async () => {
     { summary: "Adviser says: object." },
     { title: "VPB 2025" },
   ]);
+});
+
+test("marks a deadline done and adds one", async () => {
+  const calls = mockFetch({
+    "GET /api/threads/t1": {
+      thread,
+      items: [],
+      documents: [],
+      deadlines: [
+        { id: "d1", title: "Pay VPB", due: "2099-01-31", thread_id: "t1", status: "open" },
+      ],
+      drafts: [],
+      facts: [],
+      contacts: [],
+      references: [],
+    },
+    "GET /api/threads/t1/chat": [],
+    "PATCH /api/deadlines/d1": {},
+    "POST /api/deadlines": {},
+  });
+  render(<ThreadView id="t1" go={() => {}} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Mark done: Pay VPB" }));
+  fireEvent.change(screen.getByLabelText("New deadline"), { target: { value: "Send grounds" } });
+  fireEvent.change(screen.getByLabelText("Due on"), { target: { value: "2099-02-15" } });
+  fireEvent.click(screen.getByRole("button", { name: "Add deadline" }));
+  await vi.waitFor(() => expect(calls.some((c) => c.method === "POST")).toBe(true));
+  expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({ status: "done" });
+  expect(calls.find((c) => c.method === "POST")?.body).toEqual({
+    title: "Send grounds",
+    due: "2099-02-15",
+    thread_id: "t1",
+  });
 });
