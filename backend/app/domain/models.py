@@ -91,6 +91,10 @@ class Item(Node):
     # What the reader made of the whole item (letter, or email with its
     # attachments): app/domain/cover_sheet.py, plus model and prompt version.
     cover_sheet: dict = Field(default_factory=dict)
+    # What Michael changed when accepting ("doc_type", "deadlines", ...): empty
+    # when the reading was right as proposed. None until he decides. The M2 gate
+    # and the parallel run count on it.
+    corrections: list[str] | None = None
     attempts: int = 0  # reading attempts; the worker gives up after a few
     next_attempt_at: datetime | None = None  # back off after a failed read
     error: str | None = None

@@ -2,17 +2,18 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel
 
-from app import inbox
+from app import inbox, stats
 from app.api.deps import PROTECTED, audit, current_user, files, get_or_404, modules, uow
 from app.audit import AuditLog
 from app.dao.base import NotFound, UnitOfWork
-from app.domain.models import Document, Item, ItemSource, ItemStatus, User
+from app.domain.models import Document, Item, ItemSource, ItemStatus, User, now
 from app.files import MAX_BYTES, FileStore
 from app.intake import Part, ingest
 from app.modules import Module
@@ -183,3 +184,12 @@ def original(
         else "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'",
     }
     return Response(data, media_type=_SERVE_AS.get(doc.mime_type, doc.mime_type), headers=headers)
+
+
+@router.get("/stats/reading", response_model=stats.ReadingStats)
+def reading_stats(days: int = 30, u: UnitOfWork = Depends(uow)) -> stats.ReadingStats:
+    """How well Claude read what arrived in the last `days` days."""
+    if not 1 <= days <= 3660:
+        raise HTTPException(422, "days: 1 to 3660")
+    end = now() + timedelta(seconds=1)
+    return stats.reading(u, end - timedelta(days=days), end)

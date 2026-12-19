@@ -316,3 +316,13 @@ def test_rule_fields_and_checklists_roundtrip(db):
         ]
         assert [d.title for d in u.deadlines.list(rule_key="r|e|2026-Q4")] == ["VAT"]
         assert u.deadlines.list(rule_key="r|e|2027-Q1") == []
+
+
+def test_empty_and_unset_lists_stay_apart(db):
+    with db.uow() as u:
+        a = u.items.create(Item(source=ItemSource.UPLOAD, title="a", corrections=[]))
+        b = u.items.create(Item(source=ItemSource.UPLOAD, title="b"))
+        u.commit()
+    with db.uow() as u:
+        assert u.items.get(a.id).corrections == []  # read right
+        assert u.items.get(b.id).corrections is None  # not decided

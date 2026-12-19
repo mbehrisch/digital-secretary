@@ -143,3 +143,58 @@ def test_modules_and_audit(client, tmp_path):
     log = "".join(p.read_text() for p in (tmp_path / "audit").glob("*.jsonl"))
     assert '"item.upload"' in log
     assert ItemStatus.NEW.value == "new"
+
+
+def _proposed(client, name, **cover):
+    """An uploaded item as the reader leaves it, with a made-up cover sheet."""
+    view = upload(client, (name, PDF + name.encode())).json()["items"][0]
+    sheet = {
+        "title": "VPB 2025 provisional assessment",
+        "doc_type": "taxes.assessment",
+        "doc_date": "2026-12-12",
+        "sender_organisation": "Belastingdienst",
+        "sender_name": None,
+        "deadlines": [{"title": "Pay", "due": "2027-01-31", "kind": "payment"}],
+        "references": [{"kind": "assessment-number", "value": "1234.56.789", "label": ""}],
+        **cover,
+    }
+    with client.app.state.db.uow() as u:
+        item = u.items.get(view["item"]["id"])
+        u.items.update(
+            item.model_copy(
+                update={
+                    "status": ItemStatus.PROPOSED,
+                    "cover_sheet": sheet,
+                    "proposed_module": "taxes",
+                    "proposed_thread_title": "Triplex VPB 2025",
+                }
+            )
+        )
+        u.commit()
+    return view["item"]["id"]
+
+
+def test_accepting_records_what_was_corrected(client):
+    as_read = {
+        "new_thread_title": "VPB 2025 (renamed)",
+        "module": "taxes",
+        "doc_type": "taxes.assessment",
+        "doc_date": "2026-12-12",
+        "sender_organisation": " belastingdienst ",
+        "deadlines": [{"title": "Pay VPB, reworded", "due": "2027-01-31"}],
+        "references": [{"kind": "assessment-number", "value": "1234.56.789"}],
+    }
+    right = _proposed(client, "a.pdf")
+    r = client.post(f"/api/items/{right}/accept", json=as_read)
+    assert r.json()["item"]["corrections"] == []
+
+    wrong = _proposed(client, "b.pdf")
+    changed = {**as_read, "doc_type": "taxes.reminder", "deadlines": []}
+    r = client.post(f"/api/items/{wrong}/accept", json=changed)
+    assert r.json()["item"]["corrections"] == ["doc_type", "deadlines"]
+
+    client.post(f"/api/items/{_proposed(client, 'c.pdf')}/reject")
+    stats = client.get("/api/stats/reading?days=7").json()
+    assert stats["received"] == 3 and stats["accepted"] == 2
+    assert stats["accepted_unchanged"] == 1 and stats["rejected"] == 1
+    assert stats["corrections"] == {"doc_type": 1, "deadlines": 1}

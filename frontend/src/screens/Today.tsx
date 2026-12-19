@@ -1,4 +1,10 @@
-import { api, type DeadlineView, type DraftLine, type Today as TodayData } from "../api";
+import {
+  api,
+  type DeadlineView,
+  type DraftLine,
+  type ReadingStats,
+  type Today as TodayData,
+} from "../api";
 import { day, dueLabel, useLoad, when } from "../util";
 
 const GREETING = new Intl.DateTimeFormat("en-GB", {
@@ -67,6 +73,7 @@ export function Today({ go }: { go: (path: string) => void }) {
         )}
 
         <Deadlines title="Next two weeks" rows={due_soon} go={go} />
+        <Reading />
       </div>
     </>
   );
@@ -122,5 +129,47 @@ function Drafts(props: { rows: DraftLine[]; label: string; go: (path: string) =>
         ))}
       </ul>
     </>
+  );
+}
+
+const FIELD: Record<string, string> = {
+  thread: "thread",
+  module: "module",
+  entity: "company or person",
+  doc_type: "document type",
+  doc_date: "date",
+  sender: "sender",
+  deadlines: "deadlines",
+  references: "references",
+  "not read": "not read by Claude",
+};
+
+/** How well Claude read the last 30 days: the M2 gate and the parallel run. */
+function Reading() {
+  const s = useLoad(() => api.get<ReadingStats>("/api/stats/reading?days=30"), []);
+  if (!s.data || s.data.received === 0) return null;
+  const { accepted, accepted_unchanged, rejected, failed, corrections, cost_usd } = s.data;
+  const pct = accepted ? Math.round((100 * accepted_unchanged) / accepted) : 0;
+  return (
+    <section className="card" aria-labelledby="h-reading">
+      <h2 id="h-reading">Reading, last 30 days</h2>
+      <p>
+        <strong>
+          {accepted_unchanged} of {accepted}
+        </strong>{" "}
+        accepted letters were read right as proposed{accepted ? ` (${pct}%)` : ""}.
+      </p>
+      {Object.keys(corrections).length > 0 && (
+        <p className="muted small">
+          You corrected:{" "}
+          {Object.entries(corrections)
+            .map(([k, n]) => `${FIELD[k] ?? k} ${n}×`)
+            .join(", ")}
+        </p>
+      )}
+      <p className="muted small">
+        {rejected} rejected · {failed} could not be read · Claude cost ${cost_usd.toFixed(2)}
+      </p>
+    </section>
   );
 }

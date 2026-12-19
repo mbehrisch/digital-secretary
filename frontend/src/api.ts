@@ -134,6 +134,17 @@ export type Today = {
   month_cost_usd: number;
 };
 
+export type ReadingStats = {
+  received: number;
+  accepted: number;
+  accepted_unchanged: number;
+  rejected: number;
+  failed: number;
+  waiting: number;
+  corrections: Record<string, number>;
+  cost_usd: number;
+};
+
 export type Entity = { id: string; name: string; kind: string; calendar_rules: string[] };
 export type DocType = { id: string; name: string; description: string };
 export type CalendarRule = {

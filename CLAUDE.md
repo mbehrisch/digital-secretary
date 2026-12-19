@@ -51,7 +51,7 @@ Milestones, each closed by a check Michael signs off:
 |---|---|---|
 | M0 | Setup and decisions | done |
 | M1 | Foundation: stack, passkey login, DAO, audit log, backup | built; sign-off = login with a passkey and a restore test on the real machine |
-| M2 | Intake and reading: drop zone, folder, Gmail, Claude cover sheets | built; gate = 18 of 20 real past letters read right (needs the API key and Michael's letters, on his machine) |
+| M2 | Intake and reading: drop zone, folder, Gmail, Claude cover sheets | built; gate = 18 of 20 real past letters read right (needs the API key and Michael's letters, on his machine). The Today screen counts it: an accepted letter Michael did not correct (`Item.corrections == []`) was read right |
 | M3 | Threads, calendar (with ICS feed), drafts and approvals, Today screen | built; sign-off = one real matter from letter to exported reply |
 | M4 | Taxes and government module, module manifest loader | built; sign-off = Michael checks the taxes rules (due dates) and templates, switches on the rules per company |
 | M5 | Hardening, cost budget, four-week parallel run, go-live | |

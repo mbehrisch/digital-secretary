@@ -126,9 +126,56 @@ def accept(uow: UnitOfWork, item_id: str, req: AcceptRequest, module_ids: set[st
 
     return uow.items.update(
         item.model_copy(
-            update={"status": ItemStatus.ACCEPTED, "thread_id": thread.id, "error": None}
+            update={
+                "status": ItemStatus.ACCEPTED,
+                "thread_id": thread.id,
+                "error": None,
+                "corrections": corrections(item, req),
+            }
         )
     )
+
+
+def _same(a: object, b: object) -> bool:
+    norm = lambda v: " ".join(str(v).split()).casefold() if v not in (None, "") else ""  # noqa: E731
+    return norm(a) == norm(b)
+
+
+def corrections(item: Item, req: AcceptRequest) -> list[str]:
+    """Which parts of the reading Michael changed. Rewording a title does not
+    count; a different thread, type, date, sender, deadline or reference does."""
+    cs = item.cover_sheet
+    if not cs or "title" not in cs:
+        return ["not read"]
+    out = []
+    if req.thread_id:
+        if req.thread_id != item.proposed_thread_id:
+            out.append("thread")
+    else:
+        if item.proposed_thread_id:
+            out.append("thread")
+        if req.module != item.proposed_module:
+            out.append("module")
+        if req.entity_id != item.proposed_entity_id:
+            out.append("entity")
+    if not _same(req.doc_type, cs.get("doc_type")):
+        out.append("doc_type")
+    if not _same(req.doc_date, cs.get("doc_date")):
+        out.append("doc_date")
+    if not _same(
+        req.sender_organisation or req.sender_name,
+        cs.get("sender_organisation") or cs.get("sender_name"),
+    ):
+        out.append("sender")
+    if sorted(d.due.isoformat() for d in req.deadlines) != sorted(
+        d.get("due", "") for d in cs.get("deadlines", [])
+    ):
+        out.append("deadlines")
+    if sorted(" ".join(r.value.split()) for r in req.references) != sorted(
+        " ".join(str(r.get("value", "")).split()) for r in cs.get("references", [])
+    ):
+        out.append("references")
+    return out
 
 
 def reject(uow: UnitOfWork, item_id: str) -> Item:
