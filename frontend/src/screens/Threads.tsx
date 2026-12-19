@@ -28,6 +28,13 @@ export function Threads({ go }: { go: (path: string) => void }) {
   const modules = useLoad(() => api.get<Module[]>("/api/modules"), []);
   const entities = useLoad(() => api.get<Entity[]>("/api/entities"), []);
   const [creating, setCreating] = useState(false);
+  const [forWhom, setForWhom] = useState("");
+  const [module, setModule] = useState("");
+  const shown = (list.data ?? []).filter(
+    ({ thread }) =>
+      (!forWhom || (thread.entity_id ?? "none") === forWhom) &&
+      (!module || thread.module === module),
+  );
 
   return (
     <>
@@ -60,8 +67,33 @@ export function Threads({ go }: { go: (path: string) => void }) {
           </button>
         ))}
       </div>
+      <div className="row-wrap filters">
+        <label>
+          For{" "}
+          <select value={forWhom} onChange={(e) => setForWhom(e.target.value)}>
+            <option value="">Everyone</option>
+            {entities.data?.map((e) => (
+              <option key={e.id} value={e.id}>
+                {e.name}
+              </option>
+            ))}
+            <option value="none">Not set</option>
+          </select>
+        </label>
+        <label>
+          Module{" "}
+          <select value={module} onChange={(e) => setModule(e.target.value)}>
+            <option value="">All</option>
+            {modules.data?.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
       {list.error && <p className="error">{list.error}</p>}
-      {list.data && list.data.length === 0 && <p className="muted">No threads here yet.</p>}
+      {list.data && shown.length === 0 && <p className="muted">No threads here yet.</p>}
       <table className="table">
         <thead>
           <tr>
@@ -73,7 +105,7 @@ export function Threads({ go }: { go: (path: string) => void }) {
           </tr>
         </thead>
         <tbody>
-          {list.data?.map(({ thread, items, open_deadlines, next_due }) => (
+          {shown.map(({ thread, items, open_deadlines, next_due }) => (
             <tr key={thread.id}>
               <td>
                 <a href={`#/threads/${thread.id}`}>{thread.title}</a>
