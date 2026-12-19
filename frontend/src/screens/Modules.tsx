@@ -73,7 +73,12 @@ function Rules(props: { rules: CalendarRule[]; entities: Entity[]; onChange: () 
         calendar_rules: next,
       });
       const n = r.deadlines_made.length;
-      if (on) setMsg(n ? `Added ${n} deadline${n === 1 ? "" : "s"} to the calendar.` : null);
+      if (on)
+        setMsg(
+          n
+            ? `Added ${n} deadline${n === 1 ? "" : "s"} to the calendar.`
+            : "Switched on. Its coming deadlines are on the calendar already.",
+        );
       else setMsg("Switched off. Deadlines already on the calendar stay; cancel them there.");
       props.onChange();
     } catch (e) {
