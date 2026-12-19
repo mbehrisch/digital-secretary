@@ -153,7 +153,8 @@ class Draft(Node):
     prompt_version: str | None = None
     approved_by: str | None = None
     approved_at: datetime | None = None
-    error: str | None = None
+    notes: str = ""  # what Claude says to check before approving
+    error: str | None = None  # why the last writing attempt failed
 
 
 class Fact(Node):

@@ -97,7 +97,7 @@ def test_writes_a_requested_draft(db, files, audit, thread):
     assert out.subject == "Uitstel aangifte VPB 2025"
     assert out.recipient == "Belastingdienst"
     assert out.model == "claude-opus-5-5" and out.prompt_version == "draft.v1"
-    assert "Check the reference number." in out.error
+    assert out.notes == "- Check the reference number." and out.error is None
 
     req = model.requests[0]
     assert req.instructions == "Ask for a delay"
@@ -155,3 +155,31 @@ def test_budget_pauses_drafting(db, files, audit, thread):
     model = Scripted(result())
     assert drafter(db, files, audit, model, monthly_budget_usd=10).write_next() is None
     assert model.requests == []
+
+
+def test_redraft_sees_the_current_text(db, files, audit, thread):
+    d = ask(db, thread)
+    model = Scripted(result(), result(subject="Uitstel VPB 2025, tweede versie"))
+    drafter(db, files, audit, model).write_next()
+    with db.uow() as u:
+        drafts.edit(u, d.id, {"body": "Edited by Michael"})
+        drafts.redraft(u, d.id, "Shorter please")
+        u.commit()
+    out = drafter(db, files, audit, model).write_next()
+    req = model.requests[1]
+    assert "Edited by Michael" in req.current_draft
+    assert req.instructions.endswith("Changes asked: Shorter please")
+    assert out.subject == "Uitstel VPB 2025, tweede versie"
+
+
+def test_broken_thread_fails_the_draft_once(db, files, audit, thread):
+    d = ask(db, thread)
+    with db.uow() as u:
+        u.threads.delete(thread.id)
+        u.commit()
+    model = Scripted(result())
+    out = drafter(db, files, audit, model).write_next()
+    assert out.id == d.id and out.status is DraftStatus.DRAFT
+    assert out.error.startswith("could not gather the thread")
+    assert model.requests == []
+    assert drafter(db, files, audit, model).write_next() is None

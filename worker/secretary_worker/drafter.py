@@ -65,24 +65,26 @@ class Drafter:
         ):
             return None
         with self.db.uow() as u:
-            waiting = u.drafts.list(status=DraftStatus.REQUESTED)
+            waiting = sorted(
+                u.drafts.list(status=DraftStatus.REQUESTED), key=lambda d: d.created_at
+            )
             if not waiting:
                 return None
             draft = waiting[0]
-            request = self._gather(u, draft)
+        # A failed draft is not retried by itself: it goes back to Michael with
+        # the reason, and he asks again. That way a broken thread or a refusal
+        # cannot spend the budget in a loop.
+        try:
+            with self.db.uow() as u:
+                request = self._gather(u, draft)
+        except Exception as e:  # noqa: BLE001 - any failure here belongs on the draft
+            log.exception("draft %s: gathering the thread failed", draft.id)
+            return self._fail(draft, f"could not gather the thread: {e}", None)
         try:
             result = self.model.draft(request)
         except ModelError as e:
             log.warning("draft %s: %s", draft.id, e)
-            with self.db.uow() as u:
-                current = u.drafts.get(draft.id)
-                # A failed draft is not retried by itself: Michael asks again.
-                updated = u.drafts.update(
-                    current.model_copy(update={"status": DraftStatus.DRAFT, "error": str(e)[:500]})
-                )
-                record_run(u, "draft", e.usage, str(e)[:500], thread_id=draft.thread_id)
-                u.commit()
-            return updated
+            return self._fail(draft, str(e), e.usage)
         with self.db.uow() as u:
             current = u.drafts.get(draft.id)
             if current.status is not DraftStatus.REQUESTED:  # discarded meanwhile
@@ -99,7 +101,8 @@ class Drafter:
                         "recipient": current.recipient or result.recipient[:200],
                         "model": result.usage.model,
                         "prompt_version": result.usage.prompt_version,
-                        "error": f"Check before approving:\n{notes}" if notes else None,
+                        "notes": notes,
+                        "error": None,
                     }
                 )
             )
@@ -113,6 +116,17 @@ class Drafter:
             cost=result.usage.cost_usd,
         )
         return updated
+
+    def _fail(self, draft: Draft, error: str, usage) -> Draft:
+        with self.db.uow() as u:
+            current = u.drafts.get(draft.id)
+            if current.status is DraftStatus.REQUESTED:
+                current = u.drafts.update(
+                    current.model_copy(update={"status": DraftStatus.DRAFT, "error": error[:500]})
+                )
+            record_run(u, "draft", usage, error[:500], thread_id=draft.thread_id)
+            u.commit()
+        return current
 
     def _gather(self, u, draft: Draft) -> DraftRequest:
         thread = u.threads.get(draft.thread_id)
@@ -151,5 +165,6 @@ class Drafter:
             deadlines=deadlines,
             facts=[f.statement for f in u.facts.list(thread_id=thread.id)],
             earlier_drafts=earlier,
+            current_draft=f"Subject: {draft.subject}\n{draft.body}" if draft.body.strip() else "",
             today=self.clock().astimezone(self.tz).date(),
         )

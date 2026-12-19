@@ -129,6 +129,8 @@ def draft_text(req: DraftRequest) -> str:
     if req.earlier_drafts:
         parts += ["", "Earlier approved drafts in this matter:"]
         parts += [f"---\n{d}" for d in req.earlier_drafts]
+    if req.current_draft:
+        parts += ["", "<current_draft>", req.current_draft, "</current_draft>"]
     parts += [
         "",
         f"Recipient as given by the owner: {req.recipient or '(not given)'}",

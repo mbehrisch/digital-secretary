@@ -79,3 +79,25 @@ def test_unknown_thread_and_format(client, thread):
     client.post(f"/api/drafts/{d['id']}/approve")
     assert client.get(f"/api/drafts/{d['id']}/export?format=pdf").status_code == 409
     assert [x["id"] for x in client.get("/api/drafts?status=approved").json()] == [d["id"]]
+
+
+def test_export_survives_odd_headers():
+    from app import drafts
+    from app.dao.memory.store import MemoryDatabase
+    from app.domain.models import Draft, DraftStatus, Thread
+
+    db = MemoryDatabase()
+    with db.uow() as u:
+        t = u.threads.create(Thread(title="T", module="general"))
+        d = u.drafts.create(
+            Draft(
+                thread_id=t.id,
+                subject="Line one\nBcc: someone@example.nl",
+                body="Text",
+                recipient="not really @ an address <",
+                status=DraftStatus.APPROVED,
+            )
+        )
+        _, content, _, _ = drafts.export(u, d.id, "eml")
+    head = content.split(b"\n\n", 1)[0]
+    assert b"\nBcc:" not in head and b"Subject: Line one Bcc: someone@example.nl" in head

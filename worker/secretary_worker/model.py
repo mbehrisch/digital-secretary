@@ -82,6 +82,7 @@ class DraftRequest:
     facts: list[str]
     earlier_drafts: list[str]  # approved or exported, for tone and continuity
     today: date
+    current_draft: str = ""  # on a redraft: the text as it stands, with Michael's edits
 
 
 @dataclass(frozen=True)

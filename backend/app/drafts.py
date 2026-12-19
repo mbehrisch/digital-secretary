@@ -76,6 +76,7 @@ def redraft(uow: UnitOfWork, draft_id: str, instructions: str) -> Draft:
                 else d.instructions,
                 "approved_by": None,
                 "approved_at": None,
+                "notes": "",
                 "error": None,
             }
         )
@@ -98,8 +99,11 @@ def export(uow: UnitOfWork, draft_id: str, fmt: str) -> tuple[Draft, bytes, str,
     if fmt == "eml":
         msg = EmailMessage()
         if "@" in d.recipient and "\n" not in d.recipient:
-            msg["To"] = d.recipient
-        msg["Subject"] = d.subject
+            try:
+                msg["To"] = d.recipient
+            except (ValueError, IndexError):  # not an address after all: leave To empty
+                pass
+        msg["Subject"] = " ".join(d.subject.split())
         msg["Date"] = formatdate(localtime=True)
         msg["X-Unsent"] = "1"  # mail apps open it as a new message to check and send
         msg.set_content(d.body)
