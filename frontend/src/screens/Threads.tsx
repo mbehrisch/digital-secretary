@@ -306,6 +306,14 @@ export function ThreadView({ id, go }: { id: string; go: (path: string) => void 
           </p>
         </div>
         <div className="row-wrap">
+          <a
+            className="btn"
+            href={`/api/threads/${thread.id}/dossier`}
+            download
+            title="The letters, deadlines, references and approved replies, to pass on yourself"
+          >
+            Download as .zip
+          </a>
           {thread.status !== "closed" && (
             <button className="btn" onClick={() => setStatus("closed")}>
               Close thread

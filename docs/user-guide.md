@@ -34,6 +34,9 @@ One thread per matter. It shows the letters, the deadlines, who it is with,
 known facts and the drafts. Start a thread from a template to get its steps as
 a checklist (for example, an objection to an assessment).
 
+"Download as .zip" gives the thread's originals with an overview (deadlines,
+references, steps, approved replies), to hand to an accountant yourself.
+
 Filed a letter in the wrong thread? "Move to another thread" under the
 letter files it elsewhere; the deadlines it set move with it.
 

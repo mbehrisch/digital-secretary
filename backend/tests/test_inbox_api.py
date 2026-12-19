@@ -255,3 +255,31 @@ def test_move_a_filed_letter_to_another_thread(client):
     assert [d["title"] for d in detail["deadlines"]] == ["Pay VPB"]
     assert [i["id"] for i in detail["items"]] == [item_id]
     assert client.get(f"/api/threads/{old}").json()["deadlines"] == []
+
+
+def test_thread_dossier_zip(client):
+    import io
+    import zipfile
+
+    view = upload(client, ("Łódź aanslag.pdf", PDF + b"dossier")).json()["items"][0]
+    item_id = view["item"]["id"]
+    r = client.post(
+        f"/api/items/{item_id}/accept",
+        json={
+            "new_thread_title": "VPB 2025 / Triplex",
+            "deadlines": [{"title": "Pay VPB", "due": "2027-01-31", "kind": "payment"}],
+            "references": [{"kind": "assessment-number", "value": "1234.56.789"}],
+        },
+    )
+    thread_id = r.json()["item"]["thread_id"]
+    z = client.get(f"/api/threads/{thread_id}/dossier")
+    assert z.status_code == 200 and z.headers["content-type"] == "application/zip"
+    assert 'filename="VPB 2025 _ Triplex.zip"' in z.headers["content-disposition"]
+    with zipfile.ZipFile(io.BytesIO(z.content)) as f:
+        names = f.namelist()
+        overview = f.read("overview.md").decode()
+        assert f.read(next(n for n in names if n.startswith("letters/"))) == PDF + b"dossier"
+    assert "letters/01-Łódź aanslag.pdf" in names
+    assert "- assessment-number: 1234.56.789" in overview
+    assert "- 2027-01-31 Pay VPB (open)" in overview
+    assert client.get("/api/threads/nope/dossier").status_code == 404

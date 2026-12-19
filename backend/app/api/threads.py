@@ -3,10 +3,20 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
-from app import rules
-from app.api.deps import PROTECTED, audit, current_user, get_or_404, modules, uow
+from app import dossier, rules
+from app.api.deps import (
+    PROTECTED,
+    audit,
+    content_disposition,
+    current_user,
+    files,
+    get_or_404,
+    modules,
+    uow,
+)
 from app.audit import AuditLog
 from app.dao.base import UnitOfWork
 from app.domain.models import (
@@ -25,7 +35,9 @@ from app.domain.models import (
     Thread,
     ThreadStatus,
     User,
+    now,
 )
+from app.files import FileStore
 from app.modules import Module, calendar_rules, thread_template
 
 router = APIRouter(prefix="/api", tags=["threads"], dependencies=PROTECTED)
@@ -130,6 +142,32 @@ def get_thread(thread_id: str, u: UnitOfWork = Depends(uow)) -> ThreadDetail:
         facts=u.facts.list(thread_id=t.id),
         contacts=u.threads.contacts(t.id),
         references=u.references.for_thread(t.id),
+    )
+
+
+@router.get("/threads/{thread_id}/dossier")
+def download_dossier(
+    thread_id: str,
+    u: UnitOfWork = Depends(uow),
+    store: FileStore = Depends(files),
+    log: AuditLog = Depends(audit),
+    user: User = Depends(current_user),
+) -> Response:
+    """The thread as a .zip (originals and an overview) for Michael to pass on himself."""
+    get_or_404(u.threads.get, thread_id, "thread")
+    try:
+        name, data = dossier.build(u, store, thread_id, now())
+    except dossier.DossierTooLarge as e:
+        raise HTTPException(413, str(e)) from None
+    log.write(user.id, "thread.dossier", thread_id, bytes=len(data))
+    return Response(
+        data,
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": content_disposition("attachment", name),
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "no-store",
+        },
     )
 
 
