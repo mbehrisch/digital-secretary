@@ -188,6 +188,31 @@ def corrections(item: Item, req: AcceptRequest) -> list[str]:
     return out
 
 
+class MoveRequest(BaseModel):
+    thread_id: str
+
+
+def move(uow: UnitOfWork, item_id: str, req: MoveRequest) -> Item:
+    """Files an accepted letter in another thread. The deadlines it set move
+    with it; ones Michael moved to another thread himself stay there. The
+    move counts as a correction of the filing for the reading score."""
+    item = uow.items.get(item_id)
+    if item.status is not ItemStatus.ACCEPTED:
+        raise InboxError("only a filed letter can move; accept it first")
+    target = uow.threads.get(req.thread_id)
+    old = item.thread_id
+    if old == target.id:
+        return item
+    docs = {d.id for d in uow.documents.list(item_id=item.id)}
+    for d in uow.deadlines.list(thread_id=old) if old else []:
+        if d.source_document_id in docs:
+            uow.deadlines.update(d.model_copy(update={"thread_id": target.id}))
+    fixed = list(item.corrections or [])
+    if "thread" not in fixed:
+        fixed.append("thread")
+    return uow.items.update(item.model_copy(update={"thread_id": target.id, "corrections": fixed}))
+
+
 def reject(uow: UnitOfWork, item_id: str) -> Item:
     item = uow.items.get(item_id)
     if item.status is ItemStatus.ACCEPTED:

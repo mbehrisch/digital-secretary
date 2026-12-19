@@ -230,3 +230,28 @@ def test_accept_into_a_new_thread_from_a_template(client):
         json={"new_thread_title": "X", "module": "general", "template": "taxes.objection"},
     )
     assert bad.status_code in (409, 422)
+
+
+def test_move_a_filed_letter_to_another_thread(client):
+    view = upload(client, ("aanslag-move.pdf", PDF + b"move")).json()["items"][0]
+    item_id = view["item"]["id"]
+    assert client.post(f"/api/items/{item_id}/move", json={"thread_id": "x"}).status_code == 409
+    r = client.post(
+        f"/api/items/{item_id}/accept",
+        json={
+            "new_thread_title": "Wrong thread",
+            "deadlines": [{"title": "Pay VPB", "due": "2027-01-31", "kind": "payment"}],
+        },
+    )
+    old = r.json()["item"]["thread_id"]
+    right = client.post("/api/threads", json={"title": "Right thread", "module": "taxes"}).json()
+    assert client.post(f"/api/items/{item_id}/move", json={"thread_id": "nope"}).status_code == 404
+
+    moved = client.post(f"/api/items/{item_id}/move", json={"thread_id": right["id"]})
+    assert moved.status_code == 200, moved.text
+    assert moved.json()["item"]["thread_id"] == right["id"]
+    assert "thread" in moved.json()["item"]["corrections"]
+    detail = client.get(f"/api/threads/{right['id']}").json()
+    assert [d["title"] for d in detail["deadlines"]] == ["Pay VPB"]
+    assert [i["id"] for i in detail["items"]] == [item_id]
+    assert client.get(f"/api/threads/{old}").json()["deadlines"] == []

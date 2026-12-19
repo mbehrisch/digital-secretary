@@ -139,6 +139,18 @@ def accept(
     )
 
 
+@router.post("/items/{item_id}/move", response_model=ItemView)
+def move(
+    item_id: str,
+    body: inbox.MoveRequest,
+    u: UnitOfWork = Depends(uow),
+    log: AuditLog = Depends(audit),
+    user: User = Depends(current_user),
+) -> ItemView:
+    """File an accepted letter in another thread."""
+    return _decide(inbox.move, u, log, user, item_id, "item.move", req=body)
+
+
 @router.post("/items/{item_id}/reject", response_model=ItemView)
 def reject(
     item_id: str,

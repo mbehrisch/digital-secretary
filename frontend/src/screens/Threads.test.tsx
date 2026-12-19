@@ -38,3 +38,47 @@ test("lists the thread's references with a copy button", async () => {
   expect(writeText).toHaveBeenCalledWith("1234.56.789.V.65");
   expect(await screen.findByText("Copied")).toBeTruthy();
 });
+
+test("moves a letter to another thread", async () => {
+  const letter = {
+    id: "i1",
+    source: "upload",
+    title: "aanslag.pdf",
+    status: "accepted",
+    received_at: "2026-12-01T10:00:00Z",
+    thread_id: "t1",
+    cover_sheet: {},
+  };
+  const calls = mockFetch({
+    "GET /api/threads/t1": {
+      thread,
+      items: [letter],
+      documents: [],
+      deadlines: [],
+      drafts: [],
+      facts: [],
+      contacts: [],
+      references: [],
+    },
+    "GET /api/threads/t1/chat": [],
+    "GET /api/threads": [
+      { thread, items: 1, open_deadlines: 0, next_due: null },
+      {
+        thread: { ...thread, id: "t2", title: "GraphPolaris VPB 2025" },
+        items: 0,
+        open_deadlines: 0,
+        next_due: null,
+      },
+    ],
+    "POST /api/items/i1/move": { item: { ...letter, thread_id: "t2" } },
+  });
+  const go = vi.fn();
+  render(<ThreadView id="t1" go={go} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Move to another thread" }));
+  await screen.findByRole("option", { name: "GraphPolaris VPB 2025" });
+  expect(screen.queryByRole("option", { name: "Triplex VPB 2025" })).toBeNull();
+  fireEvent.change(screen.getByLabelText("Move to thread"), { target: { value: "t2" } });
+  fireEvent.click(screen.getByRole("button", { name: "Move" }));
+  await vi.waitFor(() => expect(go).toHaveBeenCalledWith("threads/t2"));
+  expect(calls.find((c) => c.method === "POST")?.body).toEqual({ thread_id: "t2" });
+});

@@ -276,6 +276,12 @@ export function ThreadView({ id, go }: { id: string; go: (path: string) => void 
                 </li>
               ))}
           </ul>
+          <MoveLetter
+            itemId={i.id}
+            threadId={thread.id}
+            onMoved={(to) => go(`threads/${to}`)}
+            onError={setError}
+          />
         </>
       ),
     })),
@@ -451,5 +457,62 @@ function CopyButton({ text, label }: { text: string; label: string }) {
     >
       {done ? "Copied" : "Copy"}
     </button>
+  );
+}
+
+/** Files a letter in another thread, for when it was filed in the wrong one. */
+function MoveLetter({
+  itemId,
+  threadId,
+  onMoved,
+  onError,
+}: {
+  itemId: string;
+  threadId: string;
+  onMoved: (threadId: string) => void;
+  onError: (message: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [to, setTo] = useState("");
+  const threads = useLoad(
+    () => (open ? api.get<ThreadSummary[]>("/api/threads") : Promise.resolve([])),
+    [open],
+  );
+  if (!open)
+    return (
+      <button className="link small" onClick={() => setOpen(true)}>
+        Move to another thread
+      </button>
+    );
+  const others = (threads.data ?? []).filter((t) => t.thread.id !== threadId);
+  return (
+    <form
+      className="row-wrap"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (!to) return;
+        try {
+          await api.post(`/api/items/${itemId}/move`, { thread_id: to });
+          onMoved(to);
+        } catch (err) {
+          onError((err as Error).message);
+        }
+      }}
+    >
+      <select aria-label="Move to thread" value={to} onChange={(e) => setTo(e.target.value)}>
+        <option value="">Choose a thread</option>
+        {others.map((t) => (
+          <option key={t.thread.id} value={t.thread.id}>
+            {t.thread.title}
+          </option>
+        ))}
+      </select>
+      <button type="submit" className="btn" disabled={!to}>
+        Move
+      </button>
+      <button type="button" className="link" onClick={() => setOpen(false)}>
+        Cancel
+      </button>
+    </form>
   );
 }

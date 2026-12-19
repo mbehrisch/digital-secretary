@@ -34,6 +34,9 @@ One thread per matter. It shows the letters, the deadlines, who it is with,
 known facts and the drafts. Start a thread from a template to get its steps as
 a checklist (for example, an objection to an assessment).
 
+Filed a letter in the wrong thread? "Move to another thread" under the
+letter files it elsewhere; the deadlines it set move with it.
+
 The References card lists the case and assessment numbers of the thread's
 letters, as you accepted them. Copy one into a reply with its Copy button.
 
