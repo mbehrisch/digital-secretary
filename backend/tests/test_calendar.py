@@ -78,7 +78,8 @@ def test_today(client):
     assert [x["deadline"]["title"] for x in body["overdue"]] == ["Late"]
     assert [x["deadline"]["title"] for x in body["due_soon"]] == ["Soon"]
     assert body["due_soon"][0]["thread_title"] == "VPB 2025"
-    assert [d["subject"] for d in body["approvals"]] == ["Bezwaar"]
+    assert [d["draft"]["subject"] for d in body["approvals"]] == ["Bezwaar"]
+    assert body["approvals"][0]["thread_title"] and body["to_export"] == []
     assert body["inbox"] == {"to_check": 0, "being_read": 0, "failed": 0}
 
 

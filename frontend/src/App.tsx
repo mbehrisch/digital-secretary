@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { Enrol, Login } from "./Login";
+import { Calendar } from "./screens/Calendar";
 import { Inbox } from "./screens/Inbox";
 import { Modules } from "./screens/Modules";
 import { ThreadView, Threads } from "./screens/Threads";
+import { Today } from "./screens/Today";
 import { useRoute } from "./util";
 import { logout } from "./webauthn";
 
@@ -63,17 +65,9 @@ function Shell({ me, onLogout }: { me: Me; onLogout: () => void }) {
         {screen === "Threads" &&
           (route[1] ? <ThreadView id={route[1]} go={go} /> : <Threads go={go} />)}
         {screen === "Modules" && <Modules />}
-        {(screen === "Today" || screen === "Calendar") && <Placeholder name={screen} />}
+        {screen === "Today" && <Today go={go} />}
+        {screen === "Calendar" && <Calendar go={go} />}
       </main>
     </div>
-  );
-}
-
-function Placeholder({ name }: { name: string }) {
-  return (
-    <>
-      <h1>{name}</h1>
-      <p className="muted">This screen arrives with milestone 3.</p>
-    </>
   );
 }

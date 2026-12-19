@@ -44,8 +44,20 @@ const proposed: ItemView = {
       warnings: [],
       amounts: [{ label: "To pay", amount: 1200.5, currency: "EUR" }],
       references: [{ kind: "assessment-number", value: "1234.56.789", label: "VPB 2025" }],
-      deadlines: [{ title: "Pay VPB", due: "2027-01-31", kind: "payment", source_quote: "Betaal voor 31 januari" }],
-      reader: { model: "claude-opus-5-5", prompt_version: "read.v1", read_at: "2026-12-19T08:01:00Z", notes: [] },
+      deadlines: [
+        {
+          title: "Pay VPB",
+          due: "2027-01-31",
+          kind: "payment",
+          source_quote: "Betaal voor 31 januari",
+        },
+      ],
+      reader: {
+        model: "claude-opus-5-5",
+        prompt_version: "read.v1",
+        read_at: "2026-12-19T08:01:00Z",
+        notes: [],
+      },
     },
   },
 };
@@ -54,8 +66,18 @@ const ctx = {
   "GET /api/threads": [],
   "GET /api/entities": [{ id: "e1", name: "Triplex Analytics B.V.", kind: "company" }],
   "GET /api/modules": [
-    { id: "general", name: "General", description: "", doc_types: [{ id: "general.letter", name: "Letter", description: "" }] },
-    { id: "taxes", name: "Taxes and government", description: "", doc_types: [{ id: "taxes.assessment", name: "Assessment (aanslag)", description: "" }] },
+    {
+      id: "general",
+      name: "General",
+      description: "",
+      doc_types: [{ id: "general.letter", name: "Letter", description: "" }],
+    },
+    {
+      id: "taxes",
+      name: "Taxes and government",
+      description: "",
+      doc_types: [{ id: "taxes.assessment", name: "Assessment (aanslag)", description: "" }],
+    },
   ],
   "GET /api/items?status=new,processing": [],
 };
@@ -64,7 +86,11 @@ test("reviews a proposal and accepts it with the edited values", async () => {
   const calls = mockFetch({
     ...ctx,
     "GET /api/items?status=proposed,failed": [proposed],
-    "POST /api/items/i1/accept": (body: unknown) => ({ ...proposed, item: { ...proposed.item, status: "accepted", thread_id: "t1" }, body }),
+    "POST /api/items/i1/accept": (body: unknown) => ({
+      ...proposed,
+      item: { ...proposed.item, status: "accepted", thread_id: "t1" },
+      body,
+    }),
   });
   render(<Inbox go={() => {}} />);
 
@@ -97,7 +123,15 @@ test("reviews a proposal and accepts it with the edited values", async () => {
 });
 
 test("shows failures and offers to read again", async () => {
-  const failed = { ...proposed, item: { ...proposed.item, status: "failed" as const, error: "the model declined", cover_sheet: {} } };
+  const failed = {
+    ...proposed,
+    item: {
+      ...proposed.item,
+      status: "failed" as const,
+      error: "the model declined",
+      cover_sheet: {},
+    },
+  };
   const calls = mockFetch({
     ...ctx,
     "GET /api/items?status=proposed,failed": [failed],

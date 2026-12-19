@@ -9,6 +9,7 @@ import {
   type ThreadStatus,
   type ThreadSummary,
 } from "../api";
+import { DraftsPanel } from "./Drafts";
 import { MODULE_COLOURS, day, dueLabel, daysUntil, useLoad, when } from "../util";
 
 const STATUS_LABEL: Record<ThreadStatus, string> = {
@@ -77,7 +78,12 @@ export function Threads({ go }: { go: (path: string) => void }) {
                 <a href={`#/threads/${thread.id}`}>{thread.title}</a>
               </td>
               <td>
-                <span className="dot" style={{ background: MODULE_COLOURS[thread.module] ?? "#62656D" }} />
+                <span
+                  className="dot"
+                  style={{
+                    background: MODULE_COLOURS[thread.module] ?? "#62656D",
+                  }}
+                />
                 {modules.data?.find((m) => m.id === thread.module)?.name ?? thread.module}
               </td>
               <td>{entities.data?.find((e) => e.id === thread.entity_id)?.name ?? ""}</td>
@@ -86,7 +92,9 @@ export function Threads({ go }: { go: (path: string) => void }) {
                 {next_due ? (
                   <span className={daysUntil(next_due) <= 7 ? "due-soon" : ""}>
                     {day(next_due)} <span className="muted small">({dueLabel(next_due)})</span>
-                    {open_deadlines > 1 && <span className="muted small"> +{open_deadlines - 1}</span>}
+                    {open_deadlines > 1 && (
+                      <span className="muted small"> +{open_deadlines - 1}</span>
+                    )}
                   </span>
                 ) : (
                   <span className="muted">none</span>
@@ -100,7 +108,11 @@ export function Threads({ go }: { go: (path: string) => void }) {
   );
 }
 
-function NewThread(props: { modules: Module[]; entities: Entity[]; onCreated: (t: Thread) => void }) {
+function NewThread(props: {
+  modules: Module[];
+  entities: Entity[];
+  onCreated: (t: Thread) => void;
+}) {
   const [title, setTitle] = useState("");
   const [module, setModule] = useState(props.modules[0]?.id ?? "general");
   const [entityId, setEntityId] = useState("");
@@ -112,7 +124,11 @@ function NewThread(props: { modules: Module[]; entities: Entity[]; onCreated: (t
         e.preventDefault();
         try {
           props.onCreated(
-            await api.post<Thread>("/api/threads", { title, module, entity_id: entityId || null }),
+            await api.post<Thread>("/api/threads", {
+              title,
+              module,
+              entity_id: entityId || null,
+            }),
           );
         } catch (err) {
           setError((err as Error).message);
@@ -194,11 +210,6 @@ export function ThreadView({ id, go }: { id: string; go: (path: string) => void 
         </>
       ),
     })),
-    ...drafts.map((d) => ({
-      at: d.created_at,
-      kind: `Draft (${d.status})`,
-      node: <strong>{d.subject}</strong>,
-    })),
   ].sort((a, b) => b.at.localeCompare(a.at));
 
   return (
@@ -212,7 +223,10 @@ export function ThreadView({ id, go }: { id: string; go: (path: string) => void 
         <div>
           <h1>{thread.title}</h1>
           <p className="muted">
-            <span className="dot" style={{ background: MODULE_COLOURS[thread.module] ?? "#62656D" }} />
+            <span
+              className="dot"
+              style={{ background: MODULE_COLOURS[thread.module] ?? "#62656D" }}
+            />
             {thread.module} · {STATUS_LABEL[thread.status]} · since {day(thread.created_at)}
           </p>
         </div>
@@ -236,27 +250,38 @@ export function ThreadView({ id, go }: { id: string; go: (path: string) => void 
       </header>
       {error && <p className="error">{error}</p>}
       <div className="split">
-        <section className="stack list" aria-label="Timeline">
-          {timeline.length === 0 && <p className="muted">Nothing in this thread yet.</p>}
-          {timeline.map((e, i) => (
-            <article className="card" key={i}>
-              <div className="meta muted">
-                <span className="chip">{e.kind}</span>
-                {when(e.at)}
-              </div>
-              {e.node}
-            </article>
-          ))}
-        </section>
+        <div className="stack list">
+          <DraftsPanel threadId={thread.id} drafts={drafts} onChange={detail.reload} />
+          <section className="stack" aria-labelledby="h-timeline">
+            <h2 id="h-timeline">Letters</h2>
+            {timeline.length === 0 && <p className="muted">Nothing in this thread yet.</p>}
+            {timeline.map((e, i) => (
+              <article className="card" key={i}>
+                <div className="meta muted">
+                  <span className="chip">{e.kind}</span>
+                  {when(e.at)}
+                </div>
+                {e.node}
+              </article>
+            ))}
+          </section>
+        </div>
         <aside className="stack side">
           <section className="card" aria-labelledby="h-deadlines">
             <h2 id="h-deadlines">Deadlines</h2>
             {deadlines.length === 0 && <p className="muted">None.</p>}
             <ul className="plain">
               {deadlines.map((d) => (
-                <li key={d.id} className={d.status !== "open" ? "done" : daysUntil(d.due) <= 7 ? "due-soon" : ""}>
+                <li
+                  key={d.id}
+                  className={d.status !== "open" ? "done" : daysUntil(d.due) <= 7 ? "due-soon" : ""}
+                >
                   <strong>{day(d.due)}</strong> {d.title}{" "}
-                  {d.status === "open" ? <span className="muted small">({dueLabel(d.due)})</span> : <span className="muted small">({d.status})</span>}
+                  {d.status === "open" ? (
+                    <span className="muted small">({dueLabel(d.due)})</span>
+                  ) : (
+                    <span className="muted small">({d.status})</span>
+                  )}
                 </li>
               ))}
             </ul>
@@ -268,7 +293,9 @@ export function ThreadView({ id, go }: { id: string; go: (path: string) => void 
                 {contacts.map((c) => (
                   <li key={c.id}>
                     {c.name}
-                    {c.organisation && c.organisation !== c.name && <span className="muted"> · {c.organisation}</span>}
+                    {c.organisation && c.organisation !== c.name && (
+                      <span className="muted"> · {c.organisation}</span>
+                    )}
                   </li>
                 ))}
               </ul>

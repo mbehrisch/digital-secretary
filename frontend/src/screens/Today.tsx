@@ -1,0 +1,126 @@
+import { api, type DeadlineView, type DraftLine, type Today as TodayData } from "../api";
+import { day, dueLabel, useLoad, when } from "../util";
+
+const GREETING = new Intl.DateTimeFormat("en-GB", {
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+});
+
+export function Today({ go }: { go: (path: string) => void }) {
+  const t = useLoad(() => api.get<TodayData>("/api/today"), [], 60_000);
+  if (t.error) return <p className="error">{t.error}</p>;
+  if (!t.data) return null;
+  const { overdue, due_soon, inbox, approvals, to_export, month_cost_usd } = t.data;
+  const nothing =
+    overdue.length + due_soon.length + approvals.length + to_export.length + inbox.to_check === 0;
+
+  return (
+    <>
+      <header className="page-head">
+        <div>
+          <h1>Today</h1>
+          <p className="muted">{GREETING.format(new Date())}</p>
+        </div>
+        <p className="muted small" title="What Claude cost this month">
+          Claude this month: ${month_cost_usd.toFixed(2)}
+        </p>
+      </header>
+      {nothing && <p className="card">Nothing needs you today.</p>}
+
+      <div className="today">
+        {overdue.length > 0 && <Deadlines title="Overdue" rows={overdue} tone="late" go={go} />}
+
+        <section className="card" aria-labelledby="h-inbox">
+          <h2 id="h-inbox">Inbox</h2>
+          {inbox.to_check === 0 && inbox.being_read === 0 && inbox.failed === 0 ? (
+            <p className="muted">Empty.</p>
+          ) : (
+            <ul className="plain">
+              {inbox.to_check > 0 && (
+                <li>
+                  <button className="link" onClick={() => go("inbox")}>
+                    {inbox.to_check} {inbox.to_check === 1 ? "letter" : "letters"} to check
+                  </button>
+                </li>
+              )}
+              {inbox.being_read > 0 && (
+                <li className="muted">{inbox.being_read} being read by Claude</li>
+              )}
+              {inbox.failed > 0 && (
+                <li>
+                  <button className="link error" onClick={() => go("inbox")}>
+                    {inbox.failed} could not be read
+                  </button>
+                </li>
+              )}
+            </ul>
+          )}
+        </section>
+
+        {(approvals.length > 0 || to_export.length > 0) && (
+          <section className="card" aria-labelledby="h-approve">
+            <h2 id="h-approve">Drafts</h2>
+            <Drafts rows={approvals} label="to check and approve" go={go} />
+            <Drafts rows={to_export} label="approved, to export and send yourself" go={go} />
+          </section>
+        )}
+
+        <Deadlines title="Next two weeks" rows={due_soon} go={go} />
+      </div>
+    </>
+  );
+}
+
+function Deadlines(props: {
+  title: string;
+  rows: DeadlineView[];
+  tone?: "late";
+  go: (path: string) => void;
+}) {
+  const id = `h-${props.title.replace(/\W+/g, "-").toLowerCase()}`;
+  return (
+    <section className={`card ${props.tone ?? ""}`} aria-labelledby={id}>
+      <h2 id={id}>{props.title}</h2>
+      {props.rows.length === 0 && <p className="muted">Nothing due.</p>}
+      <ul className="plain">
+        {props.rows.map(({ deadline: d, thread_title }) => (
+          <li key={d.id}>
+            <strong>{day(d.due)}</strong> {d.title}{" "}
+            <span className={props.tone ? "error small" : "muted small"}>({dueLabel(d.due)})</span>
+            {d.thread_id && (
+              <div className="small">
+                <button className="link" onClick={() => props.go(`threads/${d.thread_id}`)}>
+                  {thread_title}
+                </button>
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function Drafts(props: { rows: DraftLine[]; label: string; go: (path: string) => void }) {
+  if (props.rows.length === 0) return null;
+  return (
+    <>
+      <h3>
+        {props.rows.length} {props.label}
+      </h3>
+      <ul className="plain">
+        {props.rows.map(({ draft, thread_title }) => (
+          <li key={draft.id}>
+            <button className="link" onClick={() => props.go(`threads/${draft.thread_id}`)}>
+              {draft.subject || draft.instructions}
+            </button>
+            <div className="muted small">
+              {thread_title} · {when(draft.updated_at)}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}

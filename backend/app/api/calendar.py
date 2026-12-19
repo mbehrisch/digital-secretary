@@ -125,11 +125,17 @@ class InboxCounts(BaseModel):
     failed: int
 
 
+class DraftLine(BaseModel):
+    draft: Draft
+    thread_title: str | None
+
+
 class Today(BaseModel):
     overdue: list[DeadlineView]
     due_soon: list[DeadlineView]  # the next 14 days
     inbox: InboxCounts
-    approvals: list[Draft]  # drafts written and waiting for Michael
+    approvals: list[DraftLine]  # written, waiting for Michael to check and approve
+    to_export: list[DraftLine]  # approved, not yet exported for sending
     month_cost_usd: float
 
 
@@ -141,6 +147,12 @@ def today(request: Request, u: UnitOfWork = Depends(uow)) -> Today:
     soon = u.deadlines.due_between(t, t + timedelta(days=14), open_)
     month_start = datetime(t.year, t.month, 1, tzinfo=UTC)
     next_month = datetime(t.year + (t.month == 12), t.month % 12 + 1, 1, tzinfo=UTC)
+    titles = {th.id: th.title for th in u.threads.list()}
+
+    def lines(status: DraftStatus) -> list[DraftLine]:
+        rows = sorted(u.drafts.list(status=status), key=lambda d: d.updated_at)
+        return [DraftLine(draft=d, thread_title=titles.get(d.thread_id)) for d in rows]
+
     return Today(
         overdue=_views(u, overdue),
         due_soon=_views(u, soon),
@@ -150,6 +162,7 @@ def today(request: Request, u: UnitOfWork = Depends(uow)) -> Today:
             + len(u.items.list(status=ItemStatus.PROCESSING)),
             failed=len(u.items.list(status=ItemStatus.FAILED)),
         ),
-        approvals=u.drafts.list(status=DraftStatus.DRAFT),
+        approvals=lines(DraftStatus.DRAFT),
+        to_export=lines(DraftStatus.APPROVED),
         month_cost_usd=u.model_runs.usage_between(month_start, next_month).cost_usd,
     )

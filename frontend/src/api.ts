@@ -86,16 +86,21 @@ export type Deadline = {
   source_document_id: string | null;
 };
 export type Contact = { id: string; name: string; organisation: string; email: string };
-export type DraftStatus = "draft" | "approved" | "exported" | "discarded";
+export type DraftStatus = "requested" | "draft" | "approved" | "exported" | "discarded";
 export type Draft = {
   id: string;
   thread_id: string;
   subject: string;
   body: string;
+  recipient: string;
+  instructions: string;
   status: DraftStatus;
   model: string | null;
   prompt_version: string | null;
   approved_by: string | null;
+  approved_at: string | null;
+  notes: string;
+  error: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -109,6 +114,17 @@ export type ThreadDetail = {
   drafts: Draft[];
   facts: Fact[];
   contacts: Contact[];
+};
+
+export type DeadlineView = { deadline: Deadline; thread_title: string | null };
+export type DraftLine = { draft: Draft; thread_title: string | null };
+export type Today = {
+  overdue: DeadlineView[];
+  due_soon: DeadlineView[];
+  inbox: { to_check: number; being_read: number; failed: number };
+  approvals: DraftLine[];
+  to_export: DraftLine[];
+  month_cost_usd: number;
 };
 
 export type Entity = { id: string; name: string; kind: string };
@@ -174,6 +190,9 @@ export const api = {
     return request<UploadResult>("POST", "/api/items", form);
   },
 };
+
+export const exportUrl = (draftId: string, format: "eml" | "txt") =>
+  `/api/drafts/${draftId}/export?format=${format}`;
 
 export const originalUrl = (documentId: string, download = false) =>
   `/api/documents/${documentId}/original${download ? "?download=true" : ""}`;
