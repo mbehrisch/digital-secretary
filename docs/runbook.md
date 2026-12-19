@@ -74,3 +74,14 @@ Open the printed link on the device that should hold the passkey.
 `docker compose up -d backend worker`. At 80% the Today screen warns; at 100%
 reading, drafting and chat pause until the 1st. Keep a spend limit in the
 Anthropic Console as well.
+
+## How well is Claude reading?
+
+```sh
+docker compose exec backend python -m app.cli reading-report --days 30
+```
+
+Counts the letters received in that window, how many were accepted without a
+correction, which fields were corrected most, and what reading cost. Once 20
+letters are accepted it says whether the M2 gate (18 of 20 read right) is
+passed. The same numbers are on the Today screen.

@@ -158,6 +158,34 @@ def test_cli_entities(tmp_path, monkeypatch, capsys):
     cli.get_settings.cache_clear()
 
 
+def test_cli_reading_report(tmp_path, monkeypatch, capsys):
+    from app import cli
+    from app.dao.memory.store import MemoryDatabase
+    from app.domain.models import Item, ItemSource, ItemStatus
+
+    db = MemoryDatabase()
+    with db.uow() as u:
+        for n in range(20):
+            u.items.create(
+                Item(
+                    source=ItemSource.UPLOAD,
+                    title=f"letter {n}",
+                    status=ItemStatus.ACCEPTED,
+                    corrections=["deadlines"] if n < 2 else [],
+                )
+            )
+        u.commit()
+    monkeypatch.setattr(cli, "build_store", lambda s: db)
+    monkeypatch.setenv("SECRETARY_AUDIT_DIR", str(tmp_path))
+    cli.get_settings.cache_clear()
+    assert cli.main(["reading-report"]) == 0
+    out = capsys.readouterr().out
+    assert "Read right (accepted without a correction): 18 of 20" in out
+    assert "Corrected: deadlines 2x" in out
+    assert "M2 gate (18 of 20 right): passed, 90% right" in out
+    cli.get_settings.cache_clear()
+
+
 def test_totp_steps_allow_drift_and_are_spent():
     secret = pyotp.random_base32()
     t = pyotp.TOTP(secret)

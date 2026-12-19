@@ -5,6 +5,7 @@
   docker compose exec backend python -m app.cli list-users
   docker compose exec backend python -m app.cli add-entity --name "Triplex Analytics B.V."
   docker compose exec backend python -m app.cli list-entities
+  docker compose exec backend python -m app.cli reading-report --days 30
 
 Accounts are only ever created here, never through the web app.
 """
@@ -13,12 +14,38 @@ from __future__ import annotations
 
 import argparse
 import sys
+from datetime import timedelta
 
 from app.audit import AuditLog
 from app.auth.service import create_user, new_enrol_token
 from app.config import get_settings
 from app.dao.factory import build_store
-from app.domain.models import Entity, Role
+from app.domain.models import Entity, Role, now
+from app.stats import reading
+
+GATE = (18, 20)  # M2: at least 18 of 20 real letters read right
+
+
+def _reading_report(u, days: int) -> str:
+    end = now()
+    s = reading(u, end - timedelta(days=days), end)
+    right, of = GATE
+    lines = [
+        f"Letters received in the last {days} days: {s.received}",
+        f"  accepted {s.accepted}, rejected {s.rejected}, failed {s.failed}, waiting {s.waiting}",
+        f"Read right (accepted without a correction): {s.accepted_unchanged} of {s.accepted}",
+    ]
+    if s.corrections:
+        fixed = ", ".join(f"{k} {n}x" for k, n in s.corrections.items())
+        lines.append(f"Corrected: {fixed}")
+    lines.append(f"Cost of reading: ${s.cost_usd:.2f}")
+    if s.accepted < of:
+        lines.append(f"M2 gate: not yet, {of - s.accepted} more accepted letters needed")
+    else:
+        rate = s.accepted_unchanged / s.accepted
+        verdict = "passed" if rate >= right / of else "not passed"
+        lines.append(f"M2 gate ({right} of {of} right): {verdict}, {rate:.0%} right")
+    return "\n".join(lines)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -35,6 +62,8 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--name", required=True)
     a.add_argument("--kind", choices=["company", "person"], default="company")
     sub.add_parser("list-entities")
+    r = sub.add_parser("reading-report", help="how well Claude read the letters (the M2 gate)")
+    r.add_argument("--days", type=int, default=30, help="letters received in the last N days")
     args = p.parse_args(argv)
 
     settings = get_settings()
@@ -73,6 +102,8 @@ def main(argv: list[str] | None = None) -> int:
             u.commit()
             audit.write("cli", "entity.create", ent.id, name=name)
             print(f"Added {ent.name} ({ent.kind}).")
+        elif args.cmd == "reading-report":
+            print(_reading_report(u, args.days))
         elif args.cmd == "list-entities":
             for e in u.entities.list():
                 print(f"{e.name}\t{e.kind}")
