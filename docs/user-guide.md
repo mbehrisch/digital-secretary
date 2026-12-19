@@ -34,6 +34,15 @@ One thread per matter. It shows the letters, the deadlines, who it is with,
 known facts and the drafts. Start a thread from a template to get its steps as
 a checklist (for example, an objection to an assessment).
 
+The References card lists the case and assessment numbers of the thread's
+letters, as you accepted them. Copy one into a reply with its Copy button.
+
+## Search
+
+The box at the top of the side bar finds letters and threads by title,
+sender, summary or reference number. A letter opens in its thread; one that
+is not filed yet is in the Inbox.
+
 ## Asking Claude
 
 Each thread has **Ask Claude**: ask when something is due, what a letter
@@ -74,3 +83,11 @@ dates are the standard ones without an extension, so check them once.
 Overdue and coming deadlines, letters to check, drafts to approve or export,
 the reading score and what Claude cost this month against the budget. When the
 budget is used up, reading and drafting pause until the 1st.
+
+## Account
+
+Click your name in the side bar. You see your passkeys (rename them, remove a
+lost one) and can log out every browser at once. The app cannot add a
+passkey: make a one-time link on the server with
+`python -m app.cli enrol-link --email you@example.nl` and open it on the new
+device. A login code (TOTP) works once; the next login needs the next code.

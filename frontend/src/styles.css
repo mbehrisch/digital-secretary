@@ -172,3 +172,5 @@ label.check { flex-direction: row; align-items: center; gap: 6px; }
 .hit + .hit { margin-top: 12px; }
 .hit p { margin: 4px 0 0; }
 @media (max-width: 760px) { .nav-search { order: 10; flex-basis: 100%; } }
+.btn.bad { color: var(--bad); border-color: currentColor; }
+.table td.right { text-align: right; }

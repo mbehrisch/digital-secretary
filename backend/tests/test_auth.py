@@ -4,7 +4,7 @@ import pyotp
 import pytest
 from fastapi.testclient import TestClient
 
-from app.auth.service import create_user, totp_step
+from app.auth.service import create_user, new_enrol_token, totp_step
 from app.config import Settings
 from app.domain.models import Role, Thread
 from app.main import create_app
@@ -168,3 +168,33 @@ def test_totp_steps_allow_drift_and_are_spent():
     assert totp_step(secret, t.generate_otp(current), last_step=current) is None
     assert totp_step(secret, t.generate_otp(current), last_step=current - 1) == current
     assert totp_step(secret, "12345", None) is None and totp_step(secret, "abcdef", None) is None
+
+
+def test_manage_passkeys(app, client):
+    user, token, _ = _owner(app)
+    laptop = SoftPasskey("secretary.test", ORIGIN)
+    _enrol(client, token, laptop)
+    with app.state.db.uow() as u:
+        pending, token2 = new_enrol_token(u.users.get(user.id))
+        u.users.update(pending)
+        u.commit()
+    phone = SoftPasskey("secretary.test", ORIGIN)
+    assert _enrol(client, token2, phone).status_code == 200
+
+    keys = client.get("/api/auth/passkeys").json()
+    assert [k["label"] for k in keys] == ["laptop", "laptop"]
+    first, second = keys[0]["id"], keys[1]["id"]
+    renamed = client.patch(f"/api/auth/passkeys/{second}", json={"label": " phone "}).json()
+    assert [k["label"] for k in renamed] == ["laptop", "phone"]
+
+    assert client.delete(f"/api/auth/passkeys/{second}").status_code == 200
+    only = client.delete(f"/api/auth/passkeys/{first}")
+    assert only.status_code == 409  # the last passkey stays
+    assert client.delete("/api/auth/passkeys/nope").status_code == 404
+    assert client.patch("/api/auth/passkeys/nope", json={"label": "x"}).status_code == 404
+    assert len(client.get("/api/auth/passkeys").json()) == 1
+    # A removed passkey no longer logs in.
+    client.cookies.clear()
+    opts = client.post("/api/auth/login/options").json()
+    gone = client.post("/api/auth/login/verify", json={"credential": phone.get(opts)})
+    assert gone.status_code == 401

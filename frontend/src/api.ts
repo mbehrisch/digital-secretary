@@ -265,3 +265,9 @@ export type LetterHit = {
 };
 export type ThreadHit = { id: string; title: string; module: string | null; status: ThreadStatus };
 export type SearchResult = { letters: LetterHit[]; threads: ThreadHit[]; more: boolean };
+export type PasskeyView = {
+  id: string;
+  label: string;
+  created_at: string;
+  last_used_at: string | null;
+};
