@@ -11,6 +11,7 @@ from datetime import date, datetime
 from typing import Generic, TypeVar
 
 from app.domain.models import (
+    ChatMessage,
     Contact,
     Deadline,
     DeadlineStatus,
@@ -115,6 +116,10 @@ class FactDAO(NodeDAO[Fact]):
     pass
 
 
+class ChatDAO(NodeDAO[ChatMessage]):
+    pass
+
+
 @dataclass(frozen=True)
 class Usage:
     runs: int
@@ -171,6 +176,7 @@ class UnitOfWork(ABC):
     facts: FactDAO
     users: UserDAO
     model_runs: ModelRunDAO
+    chat: ChatDAO
 
     @abstractmethod
     def commit(self) -> None: ...

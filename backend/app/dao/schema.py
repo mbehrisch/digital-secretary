@@ -6,6 +6,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from app.domain.models import (
+    ChatMessage,
     Contact,
     Deadline,
     Document,
@@ -40,6 +41,7 @@ LABELS: dict[type[Node], str] = {
     Fact: "Fact",
     User: "User",
     ModelRun: "ModelRun",
+    ChatMessage: "ChatMessage",
 }
 
 # field name -> relationship. The field holds the id of the node at the other end.
@@ -52,6 +54,7 @@ REL_FIELDS: dict[type[Node], dict[str, Rel]] = {
         "source_document_id": Rel("SETS", "Document", outgoing=False),
     },
     Draft: {"thread_id": Rel("HAS_DRAFT", "Thread", outgoing=False)},
+    ChatMessage: {"thread_id": Rel("SAID_IN", "Thread")},
     Fact: {
         "thread_id": Rel("IN_THREAD", "Thread"),
         "source_document_id": Rel("LEARNED_FROM", "Document"),

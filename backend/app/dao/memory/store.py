@@ -11,6 +11,7 @@ from app.dao import base
 from app.dao.base import NotFound
 from app.dao.schema import REL_FIELDS
 from app.domain.models import (
+    ChatMessage,
     Contact,
     Deadline,
     DeadlineStatus,
@@ -175,6 +176,10 @@ class DraftDAO(_MemoryDAO[Draft], base.DraftDAO):
     model = Draft
 
 
+class ChatDAO(_MemoryDAO[ChatMessage], base.ChatDAO):
+    model = ChatMessage
+
+
 class UserDAO(_MemoryDAO[User], base.UserDAO):
     model = User
 
@@ -218,6 +223,7 @@ _DAO_NAMES = (
     "facts",
     "users",
     "model_runs",
+    "chat",
 )
 
 
@@ -241,6 +247,7 @@ class MemoryUnitOfWork(base.UnitOfWork):
         self.facts = FactDAO(self._work)
         self.users = UserDAO(self._work)
         self.model_runs = ModelRunDAO(self._work)
+        self.chat = ChatDAO(self._work)
 
     def commit(self) -> None:
         self._db.data = copy.deepcopy(self._work)

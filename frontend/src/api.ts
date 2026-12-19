@@ -135,6 +135,17 @@ export type Today = {
   monthly_budget_usd: number | null;
 };
 
+export type ChatMessage = {
+  id: string;
+  thread_id: string;
+  role: "user" | "assistant";
+  text: string;
+  status: "pending" | "answered" | "failed" | "done";
+  model: string | null;
+  error: string | null;
+  created_at: string;
+};
+
 export type ReadingStats = {
   received: number;
   accepted: number;

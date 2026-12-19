@@ -10,6 +10,9 @@ from app.api.deps import PROTECTED, audit, current_user, get_or_404, modules, uo
 from app.audit import AuditLog
 from app.dao.base import UnitOfWork
 from app.domain.models import (
+    ChatMessage,
+    ChatRole,
+    ChatStatus,
     ChecklistItem,
     Contact,
     Deadline,
@@ -190,3 +193,37 @@ def set_entity_rules(
     u.commit()
     log.write(user.id, "entity.rules", ent.id, rules=wanted, made=len(made))
     return RulesApplied(entity=ent, deadlines_made=made)
+
+
+class ChatAsk(BaseModel):
+    text: str = Field(min_length=1, max_length=4000)
+
+
+@router.get("/threads/{thread_id}/chat", response_model=list[ChatMessage])
+def get_chat(thread_id: str, u: UnitOfWork = Depends(uow)) -> list[ChatMessage]:
+    get_or_404(u.threads.get, thread_id, "thread")
+    return sorted(u.chat.list(thread_id=thread_id), key=lambda m: m.created_at)
+
+
+@router.post("/threads/{thread_id}/chat", response_model=ChatMessage, status_code=201)
+def ask_in_chat(
+    thread_id: str,
+    body: ChatAsk,
+    u: UnitOfWork = Depends(uow),
+    log: AuditLog = Depends(audit),
+    user: User = Depends(current_user),
+) -> ChatMessage:
+    """A question for Claude about this thread. The worker answers it; Claude
+    can only look things up."""
+    get_or_404(u.threads.get, thread_id, "thread")
+    m = u.chat.create(
+        ChatMessage(
+            thread_id=thread_id,
+            role=ChatRole.USER,
+            text=body.text.strip(),
+            status=ChatStatus.PENDING,
+        )
+    )
+    u.commit()
+    log.write(user.id, "chat.ask", m.id, thread=thread_id)
+    return m

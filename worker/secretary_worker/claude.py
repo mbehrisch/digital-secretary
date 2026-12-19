@@ -13,13 +13,17 @@ from pydantic import BaseModel, ValidationError
 from secretary_worker.emails import readable_text
 from secretary_worker.model import (
     Attachment,
+    ChatRequest,
+    ChatResult,
     DraftRequest,
     DraftResult,
     ModelError,
     ReadRequest,
     ReadResult,
     SecretaryModel,
+    ToolError,
     Usage,
+    add_usage,
     load_prompt,
 )
 
@@ -27,6 +31,8 @@ log = logging.getLogger("secretary.claude")
 
 READ_PROMPT = "read.v1"
 DRAFT_PROMPT = "draft.v1"
+CHAT_PROMPT = "chat.v1"
+MAX_TOOL_ROUNDS = 8  # then Claude answers with what it found
 # US dollars per million tokens: input, output, cache read, cache write (5 min).
 PRICES: dict[str, tuple[float, float, float, float]] = {
     "claude-opus-5-5": (4.0, 20.0, 0.2, 5.0),
@@ -153,7 +159,9 @@ class ClaudeModel(SecretaryModel):
         self.client = client or anthropic.Anthropic()
         self.name = model
         self.effort = effort
-        self._prompts = {name: load_prompt(name) for name in (READ_PROMPT, DRAFT_PROMPT)}
+        self._prompts = {
+            name: load_prompt(name) for name in (READ_PROMPT, DRAFT_PROMPT, CHAT_PROMPT)
+        }
         self._schemas = {
             READ_PROMPT: strict_json_schema(CoverSheet),
             DRAFT_PROMPT: strict_json_schema(DraftOut),
@@ -180,19 +188,8 @@ class ClaudeModel(SecretaryModel):
         except (anthropic.APIConnectionError, anthropic.APIStatusError) as e:
             raise ModelError(f"API unavailable: {e}") from e
 
-        u = response.usage
-        served_by = response.model or self.name
-        cache_read = u.cache_read_input_tokens or 0
-        cache_write = u.cache_creation_input_tokens or 0
-        usage = Usage(
-            model=served_by,
-            prompt_version=prompt,
-            input_tokens=u.input_tokens,
-            output_tokens=u.output_tokens,
-            cache_read_tokens=cache_read,
-            cache_write_tokens=cache_write,
-            cost_usd=cost_usd(served_by, u.input_tokens, u.output_tokens, cache_read, cache_write),
-        )
+        usage = self._usage(response, prompt)
+        served_by = usage.model
         if response.stop_reason == "refusal":
             raise ModelError("the model declined this request", usage, retryable=False)
         if response.stop_reason == "max_tokens":
@@ -202,6 +199,91 @@ class ClaudeModel(SecretaryModel):
             raise ModelError("no answer in the response", usage)
         notes = [] if served_by == self.name else [f"answered by fallback model {served_by}"]
         return text, usage, notes
+
+    def _usage(self, response, prompt: str) -> Usage:
+        u = response.usage
+        served_by = response.model or self.name
+        cache_read = u.cache_read_input_tokens or 0
+        cache_write = u.cache_creation_input_tokens or 0
+        return Usage(
+            model=served_by,
+            prompt_version=prompt,
+            input_tokens=u.input_tokens,
+            output_tokens=u.output_tokens,
+            cache_read_tokens=cache_read,
+            cache_write_tokens=cache_write,
+            cost_usd=cost_usd(served_by, u.input_tokens, u.output_tokens, cache_read, cache_write),
+        )
+
+    def chat(self, request: ChatRequest, run_tool) -> ChatResult:
+        """Our own tool loop on the Messages API. The tools only read the graph."""
+        tools = [
+            {
+                "name": t.name,
+                "description": t.description,
+                "input_schema": t.input_schema,
+                "strict": True,
+            }
+            for t in request.tools
+        ]
+        system = (
+            self._prompts[CHAT_PROMPT]
+            + f"\n\nToday is {request.today.isoformat()}. This chat belongs to the thread "
+            f"{request.thread_title!r} (thread_id {request.thread_id})."
+        )
+        messages: list[dict] = []
+        for role, text in request.history:
+            if messages and messages[-1]["role"] == role:  # keep turns alternating
+                messages[-1]["content"] += "\n\n" + text
+            else:
+                messages.append({"role": role, "content": text})
+        usage: Usage | None = None
+        calls = 0
+        for rnd in range(MAX_TOOL_ROUNDS + 1):
+            last = rnd == MAX_TOOL_ROUNDS
+            try:
+                response = self.client.beta.messages.create(
+                    model=self.name,
+                    max_tokens=8000,
+                    system=system,
+                    messages=messages,
+                    tools=tools,
+                    tool_choice={"type": "none"} if last else {"type": "auto"},
+                    thinking={"type": "adaptive"},
+                    output_config={"effort": self.effort},
+                    cache_control={"type": "ephemeral"},
+                    betas=["server-side-fallback-2026-07-01"],
+                    fallbacks="default",
+                )
+            except anthropic.BadRequestError as e:
+                raise ModelError(f"request refused by the API: {e.message}", usage, False) from e
+            except (anthropic.APIConnectionError, anthropic.APIStatusError) as e:
+                raise ModelError(f"API unavailable: {e}", usage) from e
+            usage = add_usage(usage, self._usage(response, CHAT_PROMPT))
+            if response.stop_reason == "refusal":
+                raise ModelError("the model declined this request", usage, retryable=False)
+            if response.stop_reason == "max_tokens":
+                raise ModelError("the answer was cut off", usage)
+            # Pass the assistant turn back unchanged: thinking blocks included.
+            messages.append({"role": "assistant", "content": response.content})
+            uses = [b for b in response.content if b.type == "tool_use"]
+            if response.stop_reason != "tool_use" or not uses:
+                text = "\n\n".join(b.text for b in response.content if b.type == "text").strip()
+                if not text:
+                    raise ModelError("no answer in the response", usage)
+                return ChatResult(text, usage, calls)
+            results = []
+            for b in uses:
+                calls += 1
+                try:
+                    out, err = run_tool(b.name, dict(b.input)), False
+                except ToolError as e:
+                    out, err = str(e), True
+                results.append(
+                    {"type": "tool_result", "tool_use_id": b.id, "content": out, "is_error": err}
+                )
+            messages.append({"role": "user", "content": results})
+        raise ModelError("no answer after the lookups", usage)
 
     def read(self, request: ReadRequest) -> ReadResult:
         content: list[dict] = []

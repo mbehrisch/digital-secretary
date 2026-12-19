@@ -9,6 +9,7 @@ is stored with the model name and prompt version that produced it.
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date
 from importlib import resources
@@ -94,6 +95,47 @@ class DraftResult:
     usage: Usage
 
 
+def add_usage(a: Usage | None, b: Usage) -> Usage:
+    """Usage of several calls in one answer (a tool loop), under the last model."""
+    if a is None:
+        return b
+    return Usage(
+        model=b.model,
+        prompt_version=b.prompt_version,
+        input_tokens=a.input_tokens + b.input_tokens,
+        output_tokens=a.output_tokens + b.output_tokens,
+        cache_read_tokens=a.cache_read_tokens + b.cache_read_tokens,
+        cache_write_tokens=a.cache_write_tokens + b.cache_write_tokens,
+        cost_usd=round(a.cost_usd + b.cost_usd, 6),
+    )
+
+
+@dataclass(frozen=True)
+class ToolSpec:
+    """A tool Claude may call in a chat. Tools only read the graph (DAO methods);
+    none changes, sends or deletes anything."""
+
+    name: str
+    description: str
+    input_schema: dict
+
+
+@dataclass(frozen=True)
+class ChatRequest:
+    thread_id: str
+    thread_title: str
+    history: list[tuple[str, str]]  # (role, text), oldest first, ending with Michael's question
+    tools: list[ToolSpec]
+    today: date
+
+
+@dataclass(frozen=True)
+class ChatResult:
+    text: str
+    usage: Usage
+    tool_calls: int = 0
+
+
 class ModelError(RuntimeError):
     """The model could not read the item: refused, cut off, or the API failed.
     usage is set when the call ran and cost money."""
@@ -115,6 +157,16 @@ class SecretaryModel(ABC):
     @abstractmethod
     def draft(self, request: DraftRequest) -> DraftResult:
         """Write a draft. It waits for Michael's approval; nothing is sent."""
+
+    def chat(self, request: ChatRequest, run_tool: Callable[[str, dict], str]) -> ChatResult:
+        """Answer Michael's question in a thread, looking things up with the tools.
+        run_tool(name, input) returns the tool's answer as text, or raises
+        ToolError for a call that cannot be answered."""
+        raise ModelError(f"{self.name} cannot chat", retryable=False)
+
+
+class ToolError(Exception):
+    """A tool call with bad input or nothing to find: shown to the model as an error."""
 
 
 def load_prompt(name: str) -> str:

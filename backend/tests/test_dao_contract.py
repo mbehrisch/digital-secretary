@@ -326,3 +326,26 @@ def test_empty_and_unset_lists_stay_apart(db):
     with db.uow() as u:
         assert u.items.get(a.id).corrections == []  # read right
         assert u.items.get(b.id).corrections is None  # not decided
+
+
+def test_chat_messages_hang_on_threads(db):
+    from app.domain.models import ChatMessage, ChatRole, ChatStatus
+
+    with db.uow() as u:
+        th = u.threads.create(Thread(title="VPB 2025", module="taxes"))
+        q = u.chat.create(
+            ChatMessage(
+                thread_id=th.id, role=ChatRole.USER, text="When?", status=ChatStatus.PENDING
+            )
+        )
+        u.commit()
+    with db.uow() as u:
+        assert [m.id for m in u.chat.list(status=ChatStatus.PENDING)] == [q.id]
+        got = u.chat.get(q.id)
+        assert got.thread_id == th.id and got.role is ChatRole.USER
+        u.chat.update(got.model_copy(update={"status": ChatStatus.ANSWERED}))
+        u.chat.create(ChatMessage(thread_id=th.id, role=ChatRole.ASSISTANT, text="31 January."))
+        u.commit()
+    with db.uow() as u:
+        assert len(u.chat.list(thread_id=th.id)) == 2
+        assert u.chat.list(status=ChatStatus.PENDING) == []

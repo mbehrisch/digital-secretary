@@ -11,6 +11,7 @@ from app.domain.cover_sheet import CoverSheet, DeadlineKind, ExtractedDeadline
 from app.modules import GENERAL
 
 from secretary_worker.model import (
+    ChatResult,
     DraftRequest,
     DraftResult,
     ReadRequest,
@@ -86,4 +87,16 @@ class FakeModel(SecretaryModel):
             recipient=request.recipient,
             notes=["Fake model: nothing was actually written."],
             usage=Usage(model=self.name, prompt_version="fake.v1", cost_usd=self.cost_usd),
+        )
+
+    def chat(self, request, run_tool):
+        """Looks at the thread once, then says what it saw. Real tools, no model."""
+        self.requests.append(request)
+        overview = run_tool("thread_overview", {"thread_id": request.thread_id})
+        question = request.history[-1][1] if request.history else ""
+        return ChatResult(
+            text=f"[Fake answer to: {question}] The thread has {overview.count('item_id')} "
+            "letter(s). With an API key, Claude answers here.",
+            usage=Usage(model=self.name, prompt_version="fake.v1", cost_usd=self.cost_usd),
+            tool_calls=1,
         )

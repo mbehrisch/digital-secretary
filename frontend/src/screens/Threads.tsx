@@ -9,6 +9,7 @@ import {
   type ThreadStatus,
   type ThreadSummary,
 } from "../api";
+import { ChatPanel } from "./Chat";
 import { DraftsPanel } from "./Drafts";
 import { MODULE_COLOURS, day, dueLabel, daysUntil, useLoad, when } from "../util";
 
@@ -303,6 +304,7 @@ export function ThreadView({ id, go }: { id: string; go: (path: string) => void 
           </section>
         </div>
         <aside className="stack side">
+          <ChatPanel threadId={thread.id} />
           {thread.checklist.length > 0 && (
             <section className="card" aria-labelledby="h-steps">
               <h2 id="h-steps">

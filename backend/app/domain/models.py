@@ -177,6 +177,30 @@ class Fact(Node):
     source_document_id: str | None = None
 
 
+class ChatRole(StrEnum):
+    USER = "user"  # Michael
+    ASSISTANT = "assistant"  # Claude
+
+
+class ChatStatus(StrEnum):
+    PENDING = "pending"  # Michael's question, waiting for the worker
+    ANSWERED = "answered"
+    FAILED = "failed"  # no answer; error says why
+    DONE = "done"  # an answer
+
+
+class ChatMessage(Node):
+    """One turn of the chat in a thread. Claude answers with read-only tools on
+    the graph: it can look things up, never change or send anything."""
+
+    thread_id: str
+    role: ChatRole
+    text: str
+    status: ChatStatus = ChatStatus.DONE
+    model: str | None = None
+    error: str | None = None
+
+
 class ModelRun(Node):
     """One call to the model: what ran, for which item, and what it cost.
     Every Claude output is traceable to the model name and prompt version."""

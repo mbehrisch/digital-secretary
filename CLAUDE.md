@@ -63,7 +63,8 @@ Milestones, each closed by a check Michael signs off:
 - **Next:** M5 hardening (budget on Today, error references and the reading score are in), then
   the four-week parallel run.
 - **Future:** invoicing, simple CRM, budget and projections, company admin
-  modules; more users and roles; thread chat with DAO-only tools.
+  modules; more users and roles; chat tools that propose changes (a deadline,
+  a fact) for Michael to confirm.
 
 Self-reviews of architecture and logic are logged in `docs/review-log.md`,
 with what was left on purpose.
@@ -83,6 +84,9 @@ with what was left on purpose.
 - **Drafts** (`backend/app/drafts.py`, `worker/secretary_worker/drafter.py`):
   requested → draft (Claude writes, with notes to check) → approved → exported
   as .eml/.txt. Editing withdraws approval. There is no send path.
+- **Chat** (`worker/secretary_worker/chat.py`, `tools.py`): Michael asks in a
+  thread; the worker answers with Claude in its own tool loop. The tools only
+  read, through DAO methods; none writes or sends.
 - **Calendar** (`backend/app/calendar.py`): deadlines in Europe/Amsterdam days;
   private ICS feed by a hashed token (`POST /api/calendar/feed` makes a new one).
 - **Modules** (`backend/app/modules.py`, `modules/<id>/manifest.yaml`): doc
@@ -99,7 +103,7 @@ with what was left on purpose.
 | Folder | What |
 |---|---|
 | `backend/` | FastAPI app: `app/auth/` (passkeys, TOTP, sessions), `app/dao/` (interfaces, `memory/`, `neo4j/`), `app/domain/`, `app/cli.py` |
-| `worker/` | Reader, drafter, watched folder and Gmail sources, model interface (Claude and fake) |
+| `worker/` | Reader, drafter, chat, watched folder and Gmail sources, model interface (Claude and fake) |
 | `frontend/` | React app: login, enrol, Today, Inbox, Threads (with drafts), Calendar, Modules |
 | `modules/` | Topic modules; `taxes/` first |
 | `deploy/` | `docker-compose.yml` (server), `docker-compose.dev.yml` (local Neo4j), Caddyfile, secrets script, backup and restore |

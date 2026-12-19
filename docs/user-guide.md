@@ -34,6 +34,13 @@ One thread per matter. It shows the letters, the deadlines, who it is with,
 known facts and the drafts. Start a thread from a template to get its steps as
 a checklist (for example, an objection to an assessment).
 
+## Asking Claude
+
+Each thread has **Ask Claude**: ask when something is due, what a letter
+said, which reference to quote, or what else is open. Claude looks it up in
+the app and answers in a few sentences. It can only look things up; it cannot
+file, change or send anything.
+
 ## Drafts
 
 In a thread, **Ask Claude for a draft** and say what it should say. Claude

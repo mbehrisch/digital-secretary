@@ -17,6 +17,7 @@ from app.dao.factory import build_store
 from app.files import LocalFileStore
 from app.modules import load_modules
 
+from secretary_worker.chat import Chatter
 from secretary_worker.config import WorkerSettings
 from secretary_worker.drafter import Drafter
 from secretary_worker.model import SecretaryModel
@@ -86,6 +87,13 @@ class Worker:
             monthly_budget_usd=settings.monthly_budget_usd,
             timezone=settings.timezone,
         )
+        self.chatter = Chatter(
+            self.db,
+            self.reader.model,
+            audit,
+            monthly_budget_usd=settings.monthly_budget_usd,
+            timezone=settings.timezone,
+        )
         self.modules = load_modules(settings.modules_dir)
         self.audit = audit
         self.jobs: list[Every] = [Every(RULES_SECONDS, self.apply_rules, "calendar rules")]
@@ -118,9 +126,14 @@ class Worker:
         self.beat()
         for job in self.jobs:
             job()
-        # Work through what is due, drafts first (Michael is waiting for those),
-        # then the Inbox; then wait for the next tick.
-        for name, step in (("drafter", self.drafter.write_next), ("reader", self.reader.read_next)):
+        # Work through what is due: chat first and drafts next (Michael is
+        # waiting for those), then the Inbox; then wait for the next tick.
+        steps = (
+            ("chat", self.chatter.answer_next),
+            ("drafter", self.drafter.write_next),
+            ("reader", self.reader.read_next),
+        )
+        for name, step in steps:
             while self.running:
                 self.beat()  # a long batch must not look like a hung worker
                 try:
