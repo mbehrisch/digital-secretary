@@ -134,3 +134,28 @@ Left on purpose:
 - For the M5 review with Michael: the threat list (stolen laptop with a live
   session, a hostile letter, a lost phone with the passkey, the server's
   disk) and which of them the VPN, passkeys and the no-send rule cover.
+
+## 2026-12-19 19:18 UTC: review 6 (what was built since review 5)
+
+Checked: search and the reference list, the Account screen, the Company admin
+module's dates, moving a letter, the thread download, editable steps, the
+phone layout, and every screen that saves a whole list at once.
+
+Changed:
+- Lost updates in the browser. Steps and the rules per company are saved as
+  whole lists. Two quick clicks both started from the list as last loaded, so
+  the second undid the first (add a step, then remove another: the new step
+  was gone). Each change now builds on the list as last sent.
+- Removing a passkey does not end sessions on that device. The Account screen
+  now says so and points to "log out everywhere".
+- Taxes and General no longer claim KvK letters; they belong to Company admin.
+
+Left on purpose:
+- Moving a letter counts as a correction of the filing in the reading score,
+  also when the first filing was Michael's own slip. The score errs on the
+  strict side, which suits a gate.
+- A moved letter's sender stays linked to the old thread as well.
+- The thread download is built in memory, capped at 200 MB. One user, a few
+  letters per matter.
+- Search lists threads by their own title and summary only; a reference finds
+  the letter, and the letter links to its thread.

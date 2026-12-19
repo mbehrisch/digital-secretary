@@ -113,5 +113,5 @@ test("adds and removes steps", async () => {
       { text: "Call the adviser", done: false },
     ],
   });
-  expect(remove).toEqual({ checklist: [] });
+  expect(remove).toEqual({ checklist: [{ text: "Call the adviser", done: false }] });
 });

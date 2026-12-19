@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, type CalendarRule, type Entity, type Module } from "../api";
 import { MODULE_COLOURS, useLoad } from "../util";
 
@@ -62,12 +62,21 @@ function Rules(props: { rules: CalendarRule[]; entities: Entity[]; onChange: () 
   const [msg, setMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  // The API takes the whole list per company, so two quick clicks build on
+  // the list as last sent, not as last loaded.
+  const sent = useRef<Record<string, string[]>>({});
+  useEffect(() => {
+    sent.current = {};
+  }, [props.entities]);
+
   const toggle = async (ent: Entity, ruleId: string, on: boolean) => {
     setError(null);
     setMsg(null);
+    const current = sent.current[ent.id] ?? ent.calendar_rules;
     const next = on
-      ? [...ent.calendar_rules, ruleId]
-      : ent.calendar_rules.filter((r) => r !== ruleId);
+      ? [...current.filter((r) => r !== ruleId), ruleId]
+      : current.filter((r) => r !== ruleId);
+    sent.current[ent.id] = next;
     try {
       const r = await api.put<{ deadlines_made: unknown[] }>(`/api/entities/${ent.id}/rules`, {
         calendar_rules: next,
@@ -82,6 +91,7 @@ function Rules(props: { rules: CalendarRule[]; entities: Entity[]; onChange: () 
       else setMsg("Switched off. Deadlines already on the calendar stay; cancel them there.");
       props.onChange();
     } catch (e) {
+      delete sent.current[ent.id];
       setError((e as Error).message);
     }
   };

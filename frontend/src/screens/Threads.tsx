@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   api,
   type ChecklistItem,
@@ -506,25 +506,33 @@ function Steps({
   onChange: (steps: ChecklistItem[]) => void;
 }) {
   const [text, setText] = useState("");
+  // Every change sends the whole list, so build each one on the latest list,
+  // not on the thread as last loaded: two quick clicks must not undo each other.
+  const [local, setLocal] = useState(steps);
+  useEffect(() => setLocal(steps), [steps]);
+  const change = (next: ChecklistItem[]) => {
+    setLocal(next);
+    onChange(next);
+  };
   return (
     <section className="card" aria-labelledby="h-steps">
       <h2 id="h-steps">
         Steps{" "}
-        {steps.length > 0 && (
+        {local.length > 0 && (
           <span className="muted small">
-            {steps.filter((c) => c.done).length} of {steps.length}
+            {local.filter((c) => c.done).length} of {local.length}
           </span>
         )}
       </h2>
       <ul className="plain">
-        {steps.map((c, i) => (
+        {local.map((c, i) => (
           <li key={i} className="step">
             <label className="check">
               <input
                 type="checkbox"
                 checked={c.done}
                 onChange={(e) =>
-                  onChange(steps.map((x, j) => (j === i ? { ...x, done: e.target.checked } : x)))
+                  change(local.map((x, j) => (j === i ? { ...x, done: e.target.checked } : x)))
                 }
               />
               <span className={c.done ? "done" : ""}>{c.text}</span>
@@ -532,7 +540,7 @@ function Steps({
             <button
               className="link small muted"
               aria-label={`Remove step: ${c.text}`}
-              onClick={() => onChange(steps.filter((_, j) => j !== i))}
+              onClick={() => change(local.filter((_, j) => j !== i))}
             >
               ×
             </button>
@@ -545,7 +553,7 @@ function Steps({
           e.preventDefault();
           const t = text.trim();
           if (!t) return;
-          onChange([...steps, { text: t, done: false }]);
+          change([...local, { text: t, done: false }]);
           setText("");
         }}
       >
