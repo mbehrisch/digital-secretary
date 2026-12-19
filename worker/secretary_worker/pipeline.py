@@ -16,6 +16,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from app.audit import AuditLog
 from app.domain.cover_sheet import CoverSheet
@@ -52,6 +53,7 @@ class Reader:
         max_attempts: int = 3,
         monthly_budget_usd: float | None = None,
         clock: Callable[[], datetime] = now,
+        timezone: str = "Europe/Amsterdam",
     ) -> None:
         self.db = db
         self.files = files
@@ -61,6 +63,7 @@ class Reader:
         self.max_attempts = max_attempts
         self.monthly_budget_usd = monthly_budget_usd
         self.clock = clock
+        self.tz = ZoneInfo(timezone)  # "today" for deadlines is Michael's day
 
     # -- housekeeping --------------------------------------------------------
 
@@ -158,7 +161,7 @@ class Reader:
             modules=self.modules,
             entities=[e.name for e in entities],
             threads=threads,
-            today=self.clock().date(),
+            today=self.clock().astimezone(self.tz).date(),
             sender=item.sender,
             module_hint=item.proposed_module,
         )

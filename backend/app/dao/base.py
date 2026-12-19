@@ -145,6 +145,9 @@ class UserDAO(NodeDAO[User]):
     def find_by_enrol_token_hash(self, token_hash: str) -> User | None:
         return next((u for u in self.list() if u.enrol_token_hash == token_hash), None)
 
+    def find_by_calendar_token_hash(self, token_hash: str) -> User | None:
+        return next((u for u in self.list() if u.calendar_token_hash == token_hash), None)
+
 
 class UnitOfWork(ABC):
     """One transaction across all DAOs.

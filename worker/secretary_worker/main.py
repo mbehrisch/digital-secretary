@@ -71,6 +71,7 @@ class Worker:
             audit,
             max_attempts=settings.max_attempts,
             monthly_budget_usd=settings.monthly_budget_usd,
+            timezone=settings.timezone,
         )
         self.jobs: list[Every] = []
         if settings.watch_dir:

@@ -1,5 +1,7 @@
+from datetime import date, datetime
 from functools import lru_cache
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -15,6 +17,8 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="SECRETARY_")
 
     env: str = "dev"  # dev | prod
+    # Deadlines are calendar days in Michael's time zone, not the server's.
+    timezone: str = "Europe/Amsterdam"
     store: str = "memory"  # memory | neo4j
     neo4j_uri: str = "bolt://neo4j:7687"
     neo4j_user: str = "neo4j"
@@ -34,6 +38,9 @@ class Settings(BaseSettings):
     # Only for local development without Caddy, e.g. http://localhost:5173
     # (browsers allow passkeys on plain http://localhost).
     dev_origin: str | None = None
+
+    def today(self) -> date:
+        return datetime.now(ZoneInfo(self.timezone)).date()
 
     @property
     def origin(self) -> str:

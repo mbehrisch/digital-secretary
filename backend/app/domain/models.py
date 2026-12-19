@@ -132,6 +132,7 @@ class Contact(Node):
 
 
 class DraftStatus(StrEnum):
+    REQUESTED = "requested"  # waiting for the worker to write it
     DRAFT = "draft"
     APPROVED = "approved"
     EXPORTED = "exported"  # handed to Michael to send himself; the app never sends
@@ -139,13 +140,20 @@ class DraftStatus(StrEnum):
 
 
 class Draft(Node):
+    """A reply or note Claude writes in a thread. It waits for Michael's approval
+    and is then exported for him to send himself: the app has no way to send."""
+
     thread_id: str
-    subject: str
-    body: str
+    subject: str = ""
+    body: str = ""
+    recipient: str = ""  # who it is for, as text; never used to send anything
+    instructions: str = ""  # what Michael asked for
     status: DraftStatus = DraftStatus.DRAFT
     model: str | None = None
     prompt_version: str | None = None
     approved_by: str | None = None
+    approved_at: datetime | None = None
+    error: str | None = None
 
 
 class Fact(Node):
@@ -197,4 +205,5 @@ class User(Node):
     enrol_token_hash: str | None = None  # one-time link to add a passkey
     enrol_expires_at: datetime | None = None
     session_version: int = 0  # bump to log out everywhere
+    calendar_token_hash: str | None = None  # private ICS feed; rotate to revoke
     disabled: bool = False
