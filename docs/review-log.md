@@ -50,7 +50,7 @@ Left on purpose:
 - Drafts are not retried automatically. A refusal or an outage costs one call,
   not a loop.
 
-## 2026-12-19 18:40 UTC: review 3 (M4 modules, rules and the worker loop)
+## 2026-12-19 18:32 UTC: review 3 (M4 modules, rules and the worker loop)
 
 Checked: the module contract (what a manifest may say, how it is validated),
 calendar rules (period arithmetic, idempotence, cancelled deadlines, persons
@@ -78,7 +78,7 @@ Left on purpose:
 - The taxes rules hold the standard due dates without an extension. Michael
   checks them as part of the M4 sign-off.
 
-## 2026-12-19 18:55 UTC: review 4 (the branch as a whole, hardening)
+## 2026-12-19 18:40 UTC: review 4 (the branch as a whole, hardening)
 
 Checked: the whole path from intake to export again with fresh eyes, error
 handling, what reaches logs, request limits, budget accounting, ordering of
