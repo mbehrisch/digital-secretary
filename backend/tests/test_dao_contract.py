@@ -170,6 +170,30 @@ def test_references_link_documents(db):
         assert [d.id for d in uow.references.documents(ref.id)] == [doc.id]
 
 
+def test_references_for_thread(db):
+    _, th, item, doc = _seed(db)
+    with db.uow() as uow:
+        other = uow.items.create(Item(source=ItemSource.UPLOAD, title="Loose letter"))
+        loose = uow.documents.create(
+            Document(filename="x.pdf", storage_path="/x.pdf", sha256="x1", item_id=other.id)
+        )
+        second = uow.documents.create(
+            Document(filename="b.pdf", storage_path="/b.pdf", sha256="b1", item_id=item.id)
+        )
+        rsin = uow.references.create(Reference(kind="rsin", value="123456789"))
+        aanslag = uow.references.create(Reference(kind="aanslag", value="1234.56.789.V.65"))
+        uow.references.create(Reference(kind="case", value="unlinked"))
+        uow.references.link_document(rsin.id, doc.id)
+        uow.references.link_document(rsin.id, second.id)  # two documents, listed once
+        uow.references.link_document(aanslag.id, second.id)
+        stray = uow.references.create(Reference(kind="case", value="elsewhere"))
+        uow.references.link_document(stray.id, loose.id)
+        uow.commit()
+    with db.uow() as uow:
+        assert [r.id for r in uow.references.for_thread(th.id)] == [rsin.id, aanslag.id]
+        assert uow.references.for_thread("missing") == []
+
+
 def test_deadlines_due_between(db):
     _, th, _, doc = _seed(db)
     with db.uow() as uow:

@@ -112,6 +112,7 @@ export type Draft = {
   updated_at: string;
 };
 export type Fact = { id: string; statement: string; source_document_id: string | null };
+export type Reference = { id: string; kind: string; value: string; label: string };
 
 export type ThreadDetail = {
   thread: Thread;
@@ -121,6 +122,7 @@ export type ThreadDetail = {
   drafts: Draft[];
   facts: Fact[];
   contacts: Contact[];
+  references: Reference[];
 };
 
 export type DeadlineView = { deadline: Deadline; thread_title: string | null };

@@ -163,6 +163,9 @@ class ReferenceDAO(_Neo4jDAO[Reference], base.ReferenceDAO):
         rows = self._tx.run(q.linked("Reference", LINK_IDENTIFIES, Document), a=reference_id)
         return [_from_record(Document, r["n"]) for r in rows]
 
+    def for_thread(self, thread_id: str) -> list[Reference]:
+        return self._rows(q.references_for_thread(Reference), thread_id=thread_id)
+
 
 class DeadlineDAO(_Neo4jDAO[Deadline], base.DeadlineDAO):
     model = Deadline

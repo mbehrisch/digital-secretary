@@ -32,7 +32,7 @@ TOOLS: list[ToolSpec] = [
     ToolSpec(
         "thread_overview",
         "One thread in full: its letters (with Claude's reading of each), deadlines, "
-        "drafts, checklist and known facts.",
+        "drafts, checklist, known facts and the references to quote (case numbers and the like).",
         _schema({"thread_id": {"type": "string"}}),
     ),
     ToolSpec(
@@ -122,6 +122,10 @@ class ChatTools:
                 for d in self.u.drafts.list(thread_id=t.id)
             ],
             "facts": [f.statement for f in self.u.facts.list(thread_id=t.id)],
+            "references": [
+                {"kind": r.kind, "value": r.value, "label": r.label}
+                for r in self.u.references.for_thread(t.id)
+            ],
         }
 
     def _list_threads(self, status: str) -> list[dict]:

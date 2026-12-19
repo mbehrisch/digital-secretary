@@ -213,7 +213,7 @@ export function ThreadView({ id, go }: { id: string; go: (path: string) => void 
   const [error, setError] = useState<string | null>(null);
   if (detail.error) return <p className="error">{detail.error}</p>;
   if (!detail.data) return null;
-  const { thread, items, documents, deadlines, drafts, contacts, facts } = detail.data;
+  const { thread, items, documents, deadlines, drafts, contacts, facts, references } = detail.data;
 
   const save = async (changes: Partial<Thread>) => {
     try {
@@ -369,6 +369,21 @@ export function ThreadView({ id, go }: { id: string; go: (path: string) => void 
               </ul>
             </section>
           )}
+          {references.length > 0 && (
+            <section className="card" aria-labelledby="h-references">
+              <h2 id="h-references">References</h2>
+              <p className="muted small">Quote these in a reply.</p>
+              <ul className="plain">
+                {references.map((r) => (
+                  <li key={r.id} className="ref">
+                    <span className="chip">{r.kind}</span> <code>{r.value}</code>
+                    {r.label && <span className="muted"> · {r.label}</span>}{" "}
+                    <CopyButton text={r.value} label={`Copy ${r.kind}`} />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           {facts.length > 0 && (
             <section className="card" aria-labelledby="h-facts">
               <h2 id="h-facts">Known facts</h2>
@@ -382,5 +397,27 @@ export function ThreadView({ id, go }: { id: string; go: (path: string) => void 
         </aside>
       </div>
     </>
+  );
+}
+
+function CopyButton({ text, label }: { text: string; label: string }) {
+  const [done, setDone] = useState(false);
+  return (
+    <button
+      type="button"
+      className="link small"
+      aria-label={label}
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(text);
+          setDone(true);
+          setTimeout(() => setDone(false), 1500);
+        } catch {
+          // Clipboard needs a secure context; the value stays selectable.
+        }
+      }}
+    >
+      {done ? "Copied" : "Copy"}
+    </button>
   );
 }

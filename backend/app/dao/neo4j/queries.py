@@ -124,6 +124,14 @@ def documents_for_thread(doc_model: type[Node]) -> str:
     )
 
 
+def references_for_thread(ref_model: type[Node]) -> str:
+    return (
+        "MATCH (n:Reference)-[:IDENTIFIES]->(:Document)-[:PART_OF]->(:Item)"
+        "-[:IN_THREAD]->(:Thread {id: $thread_id}) "
+        f"WITH DISTINCT n RETURN {projection(ref_model)} AS n ORDER BY n.created_at, n.id"
+    )
+
+
 def deadlines_between(model: type[Node], with_status: bool) -> str:
     status = " AND n.status = $status" if with_status else ""
     return (

@@ -153,6 +153,12 @@ class ReferenceDAO(_MemoryDAO[Reference], base.ReferenceDAO):
     def documents(self, reference_id: str) -> list[Document]:
         return self._linked("IDENTIFIES", reference_id, Document)
 
+    def for_thread(self, thread_id: str) -> list[Reference]:
+        items = {i.id for i in self._d.nodes.get(Item, {}).values() if i.thread_id == thread_id}
+        docs = {d.id for d in self._d.nodes.get(Document, {}).values() if d.item_id in items}
+        ids = {f for r, f, t in self._d.links if r == "IDENTIFIES" and t in docs}
+        return [ref for ref in self.list() if ref.id in ids]
+
 
 class DeadlineDAO(_MemoryDAO[Deadline], base.DeadlineDAO):
     model = Deadline

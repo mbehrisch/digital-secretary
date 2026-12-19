@@ -166,3 +166,4 @@ label.check { flex-direction: row; align-items: center; gap: 6px; }
 .chat-form { display: flex; gap: 8px; align-items: flex-end; }
 .chat-form textarea { flex: 1; }
 .card.warn-card { background: var(--warn-soft); color: var(--warn); border-color: #f0d2b6; }
+.ref code { user-select: all; overflow-wrap: anywhere; }

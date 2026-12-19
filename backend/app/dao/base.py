@@ -95,6 +95,10 @@ class ReferenceDAO(NodeDAO[Reference]):
     @abstractmethod
     def documents(self, reference_id: str) -> list[Document]: ...
 
+    @abstractmethod
+    def for_thread(self, thread_id: str) -> list[Reference]:
+        """References that identify a document of a letter in the thread, oldest first."""
+
 
 class DeadlineDAO(NodeDAO[Deadline]):
     @abstractmethod

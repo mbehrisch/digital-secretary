@@ -84,6 +84,9 @@ def test_accept_into_new_thread_creates_graph_facts(client):
     assert detail["deadlines"][0]["source_document_id"] == doc_id
     assert [d["id"] for d in detail["documents"]] == [doc_id]
     assert [c["name"] for c in detail["contacts"]] == ["Belastingdienst"]
+    assert [(r["kind"], r["value"]) for r in detail["references"]] == [
+        ("assessment-number", "1234.56.789.V.65.01")
+    ]
     with app.state.db.uow() as u:
         ref = u.references.find("assessment-number", "1234.56.789.V.65.01")
         assert [d.id for d in u.references.documents(ref.id)] == [doc_id]

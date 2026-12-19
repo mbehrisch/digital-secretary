@@ -21,6 +21,7 @@ from app.domain.models import (
     Entity,
     Fact,
     Item,
+    Reference,
     Thread,
     ThreadStatus,
     User,
@@ -61,6 +62,7 @@ class ThreadDetail(BaseModel):
     drafts: list[Draft]
     facts: list[Fact]
     contacts: list[Contact]
+    references: list[Reference]
 
 
 @router.get("/threads", response_model=list[ThreadSummary])
@@ -127,6 +129,7 @@ def get_thread(thread_id: str, u: UnitOfWork = Depends(uow)) -> ThreadDetail:
         drafts=u.drafts.list(thread_id=t.id),
         facts=u.facts.list(thread_id=t.id),
         contacts=u.threads.contacts(t.id),
+        references=u.references.for_thread(t.id),
     )
 
 

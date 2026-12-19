@@ -10,10 +10,12 @@ from app.domain.models import (
     ChatRole,
     ChatStatus,
     Deadline,
+    Document,
     Entity,
     Item,
     ItemSource,
     ItemStatus,
+    Reference,
     Thread,
 )
 
@@ -61,7 +63,16 @@ def run(db, name, **args):
 
 
 def test_tools_read_the_graph(db, thread):
+    with db.uow() as u:
+        item = u.items.list(thread_id=thread.id)[0]
+        doc = u.documents.create(
+            Document(filename="aanslag.pdf", storage_path="/a.pdf", sha256="a1", item_id=item.id)
+        )
+        ref = u.references.create(Reference(kind="assessment-number", value="1234.56.789"))
+        u.references.link_document(ref.id, doc.id)
+        u.commit()
     o = run(db, "thread_overview", thread_id=thread.id)
+    assert o["references"] == [{"kind": "assessment-number", "value": "1234.56.789", "label": ""}]
     assert o["thread"]["for"] == "Triplex Analytics B.V."
     assert o["letters"][0]["sender"] == "Belastingdienst"
     assert o["deadlines"] == [{"title": "Pay VPB", "due": "2027-01-31", "status": "open"}]
