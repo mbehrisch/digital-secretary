@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: "0 6 * * 1"  # Mondays: the dependency audit finds new advisories too
 
 permissions:
   contents: read
@@ -61,6 +63,26 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build
+
+  audit:
+    # Known vulnerabilities in the locked Python and npm dependencies.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: Python (backend and worker)
+        run: |
+          for d in backend worker; do
+            (cd $d && uv export --format requirements-txt --no-hashes --no-emit-project -q) \
+              | grep -v -e '^-e' -e 'file://' > /tmp/req-$d.txt
+            uvx pip-audit -r /tmp/req-$d.txt --no-deps --disable-pip
+          done
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: npm (frontend)
+        working-directory: frontend
+        run: npm audit --omit=dev --audit-level=high
 
   images:
     needs: [backend, worker, frontend]
