@@ -6,7 +6,8 @@ store means writing a new implementation that passes tests/test_dao_contract.py.
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from datetime import date
+from dataclasses import dataclass
+from datetime import date, datetime
 from typing import Generic, TypeVar
 
 from app.domain.models import (
@@ -18,6 +19,7 @@ from app.domain.models import (
     Entity,
     Fact,
     Item,
+    ModelRun,
     Node,
     Reference,
     Thread,
@@ -66,7 +68,10 @@ class ThreadDAO(NodeDAO[Thread]):
 
 
 class ItemDAO(NodeDAO[Item]):
-    pass
+    def find_external(self, source: str, external_id: str) -> Item | None:
+        """The item imported earlier from this Gmail message or folder path."""
+        found = self.list(source=source, external_id=external_id)
+        return found[0] if found else None
 
 
 class DocumentDAO(NodeDAO[Document]):
@@ -110,6 +115,20 @@ class FactDAO(NodeDAO[Fact]):
     pass
 
 
+@dataclass(frozen=True)
+class Usage:
+    runs: int
+    input_tokens: int
+    output_tokens: int
+    cost_usd: float
+
+
+class ModelRunDAO(NodeDAO[ModelRun]):
+    @abstractmethod
+    def usage_between(self, start: datetime, end: datetime) -> Usage:
+        """Totals over runs created in [start, end). For the cost budget."""
+
+
 class UserDAO(NodeDAO[User]):
     # A handful of users at most, so lookups scan in Python and every store
     # gets them for free.
@@ -147,6 +166,7 @@ class UnitOfWork(ABC):
     drafts: DraftDAO
     facts: FactDAO
     users: UserDAO
+    model_runs: ModelRunDAO
 
     @abstractmethod
     def commit(self) -> None: ...

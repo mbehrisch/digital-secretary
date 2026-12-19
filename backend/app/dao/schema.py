@@ -13,6 +13,7 @@ from app.domain.models import (
     Entity,
     Fact,
     Item,
+    ModelRun,
     Node,
     Reference,
     Thread,
@@ -38,6 +39,7 @@ LABELS: dict[type[Node], str] = {
     Draft: "Draft",
     Fact: "Fact",
     User: "User",
+    ModelRun: "ModelRun",
 }
 
 # field name -> relationship. The field holds the id of the node at the other end.
@@ -53,6 +55,10 @@ REL_FIELDS: dict[type[Node], dict[str, Rel]] = {
     Fact: {
         "thread_id": Rel("IN_THREAD", "Thread"),
         "source_document_id": Rel("LEARNED_FROM", "Document"),
+    },
+    ModelRun: {
+        "item_id": Rel("FOR_ITEM", "Item"),
+        "thread_id": Rel("FOR_THREAD", "Thread"),
     },
 }
 

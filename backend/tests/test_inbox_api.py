@@ -1,0 +1,145 @@
+"""Upload, Inbox decisions and originals, through the HTTP API."""
+
+import pytest
+
+from app.domain.models import Entity, ItemStatus
+from tests.apiclient import logged_in_client
+
+PDF = b"%PDF-1.4\n% made-up letter: Belastingdienst, aanslag VPB 2025\n%%EOF\n"
+
+
+@pytest.fixture
+def client(tmp_path):
+    c, _ = logged_in_client(tmp_path)
+    yield c
+    c.__exit__(None, None, None)
+
+
+def upload(client, *files, **form):
+    return client.post(
+        "/api/items",
+        files=[("files", (name, data, "application/octet-stream")) for name, data in files],
+        data=form,
+    )
+
+
+def test_upload_creates_items_and_skips_duplicates(client, tmp_path):
+    r = upload(client, ("aanslag.pdf", PDF), ("notes.txt", b"call the bank"))
+    assert r.status_code == 201, r.text
+    body = r.json()
+    assert [v["item"]["title"] for v in body["items"]] == ["aanslag.pdf", "notes.txt"]
+    doc = body["items"][0]["documents"][0]
+    assert doc["mime_type"] == "application/pdf"
+    assert doc["storage_path"].startswith("Originals/") and doc["storage_path"].endswith(".pdf")
+    assert (tmp_path / "originals" / doc["storage_path"]).read_bytes() == PDF
+
+    again = upload(client, ("copy-of-aanslag.pdf", PDF), ("evil.exe", b"MZ\x90\x00\x03\x00\xff"))
+    assert again.json()["items"] == []
+    assert again.json()["duplicates"] == ["copy-of-aanslag.pdf"]
+    assert again.json()["refused"][0].startswith("evil.exe")
+
+    listed = client.get("/api/items?status=new").json()
+    assert {v["item"]["title"] for v in listed} == {"aanslag.pdf", "notes.txt"}
+
+
+def test_original_is_served_with_safe_headers(client):
+    doc = upload(client, ("brief.txt", b"<script>alert(1)</script>")).json()["items"][0]
+    r = client.get(f"/api/documents/{doc['documents'][0]['id']}/original")
+    assert r.status_code == 200
+    assert r.headers["content-type"].startswith("text/plain")
+    assert r.headers["x-content-type-options"] == "nosniff"
+    assert r.headers["content-security-policy"].startswith("sandbox")
+    assert r.content == b"<script>alert(1)</script>"
+
+
+def test_accept_into_new_thread_creates_graph_facts(client):
+    app = client.app
+    with app.state.db.uow() as u:
+        ent = u.entities.create(Entity(name="Triplex Analytics B.V."))
+        u.commit()
+    view = upload(client, ("aanslag.pdf", PDF)).json()["items"][0]
+    item_id, doc_id = view["item"]["id"], view["documents"][0]["id"]
+
+    r = client.post(
+        f"/api/items/{item_id}/accept",
+        json={
+            "new_thread_title": "Triplex taxes 2026",
+            "module": "taxes",
+            "entity_id": ent.id,
+            "deadlines": [{"title": "Pay VPB", "due": "2027-01-31", "kind": "payment"}],
+            "references": [
+                {"kind": "assessment-number", "value": "1234.56.789.V.65.01", "label": "VPB"}
+            ],
+            "sender_organisation": "Belastingdienst",
+        },
+    )
+    assert r.status_code == 200, r.text
+    item = r.json()["item"]
+    assert item["status"] == "accepted" and item["thread_id"]
+
+    detail = client.get(f"/api/threads/{item['thread_id']}").json()
+    assert detail["thread"]["module"] == "taxes"
+    assert detail["thread"]["entity_id"] == ent.id
+    assert [d["title"] for d in detail["deadlines"]] == ["Pay VPB"]
+    assert detail["deadlines"][0]["source_document_id"] == doc_id
+    assert [d["id"] for d in detail["documents"]] == [doc_id]
+    assert [c["name"] for c in detail["contacts"]] == ["Belastingdienst"]
+    with app.state.db.uow() as u:
+        ref = u.references.find("assessment-number", "1234.56.789.V.65.01")
+        assert [d.id for d in u.references.documents(ref.id)] == [doc_id]
+
+    assert client.post(f"/api/items/{item_id}/reject").status_code == 409
+    summary = client.get("/api/threads").json()
+    assert summary[0]["open_deadlines"] == 1 and summary[0]["next_due"] == "2027-01-31"
+
+
+def test_accept_validation(client):
+    item_id = upload(client, ("a.pdf", PDF)).json()["items"][0]["item"]["id"]
+    both = {"thread_id": "x", "new_thread_title": "y"}
+    assert client.post(f"/api/items/{item_id}/accept", json=both).status_code == 422
+    bad_module = {"new_thread_title": "y", "module": "astrology"}
+    assert client.post(f"/api/items/{item_id}/accept", json=bad_module).status_code == 409
+    missing = {"thread_id": "nope"}
+    assert client.post(f"/api/items/{item_id}/accept", json=missing).status_code == 404
+    foreign_doc = {
+        "new_thread_title": "y",
+        "deadlines": [{"title": "t", "due": "2027-01-01", "document_id": "other"}],
+    }
+    assert client.post(f"/api/items/{item_id}/accept", json=foreign_doc).status_code == 409
+    with client.app.state.db.uow() as u:
+        assert u.threads.list() == []  # nothing half-done after a refusal
+
+
+def test_reject_and_retry(client):
+    item_id = upload(client, ("a.pdf", PDF)).json()["items"][0]["item"]["id"]
+    assert client.post(f"/api/items/{item_id}/reject").json()["item"]["status"] == "rejected"
+    assert client.post(f"/api/items/{item_id}/retry").json()["item"]["status"] == "new"
+    assert client.post(f"/api/items/{item_id}/retry").status_code == 409
+    assert client.post("/api/items/missing/reject").status_code == 404
+
+
+def test_file_under_sets_the_proposed_thread(client):
+    t = client.post("/api/threads", json={"title": "Payroll 2026", "module": "taxes"}).json()
+    view = upload(client, ("a.pdf", PDF), file_under=t["id"]).json()["items"][0]
+    assert view["item"]["proposed_thread_id"] == t["id"]
+    assert upload(client, ("b.pdf", PDF + b" "), file_under="nope").status_code == 404
+
+
+def test_writes_need_same_origin_and_login(client):
+    r = client.post(
+        "/api/threads",
+        json={"title": "x", "module": "taxes"},
+        headers={"Origin": "https://evil.example"},
+    )
+    assert r.status_code == 403
+    client.cookies.clear()
+    assert client.get("/api/items").status_code == 401
+
+
+def test_modules_and_audit(client, tmp_path):
+    ids = [m["id"] for m in client.get("/api/modules").json()]
+    assert ids[:2] == ["general", "taxes"]
+    upload(client, ("a.pdf", PDF))
+    log = "".join(p.read_text() for p in (tmp_path / "audit").glob("*.jsonl"))
+    assert '"item.upload"' in log
+    assert ItemStatus.NEW.value == "new"

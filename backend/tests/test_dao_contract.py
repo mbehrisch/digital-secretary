@@ -233,3 +233,46 @@ def test_users_with_passkeys(db):
         assert uow.users.find_by_credential("abc").id == u.id
         assert uow.users.find_by_credential("zzz") is None
         assert uow.users.find_by_enrol_token_hash("h1").email == "other@example.nl"
+
+
+def test_items_found_by_external_id(db):
+    with db.uow() as uow:
+        uow.items.create(
+            Item(source=ItemSource.GMAIL, title="Aanslag", external_id="msg-1", sender="x@y.nl")
+        )
+        uow.commit()
+    with db.uow() as uow:
+        assert uow.items.find_external("gmail", "msg-1").sender == "x@y.nl"
+        assert uow.items.find_external("folder", "msg-1") is None
+        assert uow.items.find_external("gmail", "msg-2") is None
+
+
+def test_model_runs_usage_between(db):
+    from datetime import UTC, datetime, timedelta
+
+    from app.domain.models import ModelRun
+
+    _, th, item, _ = _seed(db)
+    t0 = datetime(2026, 12, 1, tzinfo=UTC)
+    with db.uow() as uow:
+        for i, day in enumerate([0, 5, 31]):
+            uow.model_runs.create(
+                ModelRun(
+                    purpose="read",
+                    model="claude-opus-5-5",
+                    prompt_version="read.v1",
+                    item_id=item.id,
+                    input_tokens=1000 * (i + 1),
+                    output_tokens=100,
+                    cost_usd=0.01 * (i + 1),
+                    created_at=t0 + timedelta(days=day),
+                )
+            )
+        uow.commit()
+    with db.uow() as uow:
+        dec = uow.model_runs.usage_between(t0, datetime(2027, 1, 1, tzinfo=UTC))
+        assert (dec.runs, dec.input_tokens, dec.output_tokens) == (2, 3000, 200)
+        assert abs(dec.cost_usd - 0.03) < 1e-9
+        empty = uow.model_runs.usage_between(t0 - timedelta(days=9), t0)
+        assert (empty.runs, empty.cost_usd) == (0, 0.0)
+        assert [r.item_id for r in uow.model_runs.list(item_id=item.id)] == [item.id] * 3

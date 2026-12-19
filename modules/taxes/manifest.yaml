@@ -1,0 +1,33 @@
+# Taxes and government. M2 reads id, name, description and doc_types; the rest
+# of the module contract (thread templates, skills, actions, calendar rules)
+# arrives with the loader in M4.
+id: taxes
+name: Taxes and government
+description: >-
+  Letters from the Belastingdienst, KvK, the municipality and other government
+  bodies: assessments, reminders, requests for information, payroll and VAT returns.
+doc_types:
+  - id: taxes.assessment
+    name: Assessment (aanslag)
+    description: A tax assessment or provisional assessment, with an amount and a payment date
+  - id: taxes.reminder
+    name: Reminder (herinnering, aanmaning)
+    description: A reminder or summons to file a return or pay
+  - id: taxes.information-request
+    name: Request for information
+    description: The tax office asks for documents or explanations by a date
+  - id: taxes.return-confirmation
+    name: Return received
+    description: Confirmation that a return was filed or received
+  - id: taxes.decision
+    name: Decision (beschikking, uitspraak)
+    description: A decision on an objection, a fine, a refund or an application
+  - id: taxes.fine
+    name: Fine (boete)
+    description: A penalty for late filing or payment
+  - id: taxes.registration
+    name: Registration
+    description: KvK extract, registration or deregistration (for example as employer)
+  - id: taxes.other
+    name: Other government letter
+    description: Any other letter from a government body

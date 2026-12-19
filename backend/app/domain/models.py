@@ -62,15 +62,26 @@ class ItemStatus(StrEnum):
 
 
 class Item(Node):
-    """Anything that landed in an inbox: one upload, one file, one email."""
+    """Anything that landed in an inbox: one upload, one file, one email.
+
+    The worker reads NEW items and leaves them PROPOSED with a cover sheet on
+    each document and the proposal fields below filled in. Michael accepts,
+    changes or rejects the proposal in the Inbox."""
 
     source: ItemSource
     title: str
     status: ItemStatus = ItemStatus.NEW
     received_at: datetime = Field(default_factory=now)
     thread_id: str | None = None
+    # Where the item came from, to skip it the next time: Gmail message id, or
+    # the path in the watched folder. None for uploads (they dedupe by hash).
+    external_id: str | None = None
+    sender: str | None = None  # email From, as given; untrusted text
     proposed_module: str | None = None
-    proposed_thread_id: str | None = None
+    proposed_thread_id: str | None = None  # an existing thread
+    proposed_thread_title: str | None = None  # or a new one with this title
+    proposed_entity_id: str | None = None
+    attempts: int = 0  # reading attempts; the worker gives up after a few
     error: str | None = None
 
 
@@ -139,6 +150,24 @@ class Fact(Node):
     statement: str
     thread_id: str | None = None
     source_document_id: str | None = None
+
+
+class ModelRun(Node):
+    """One call to the model: what ran, for which item, and what it cost.
+    Every Claude output is traceable to the model name and prompt version."""
+
+    purpose: str  # "read", "draft", "chat"
+    model: str
+    prompt_version: str
+    item_id: str | None = None
+    thread_id: str | None = None
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cache_read_tokens: int = 0
+    cache_write_tokens: int = 0
+    cost_usd: float = 0.0
+    ok: bool = True
+    error: str | None = None
 
 
 class Role(StrEnum):

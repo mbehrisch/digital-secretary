@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from datetime import date
+from datetime import date, datetime
 from enum import Enum
 from typing import Any, Generic, TypeVar
 
@@ -22,6 +22,7 @@ from app.domain.models import (
     Entity,
     Fact,
     Item,
+    ModelRun,
     Node,
     Reference,
     Thread,
@@ -190,6 +191,19 @@ class FactDAO(_Neo4jDAO[Fact], base.FactDAO):
     model = Fact
 
 
+class ModelRunDAO(_Neo4jDAO[ModelRun], base.ModelRunDAO):
+    model = ModelRun
+
+    def usage_between(self, start: datetime, end: datetime) -> base.Usage:
+        rec = self._tx.run(q.model_usage_between(), start=start, end=end).single()
+        return base.Usage(
+            runs=rec["runs"],
+            input_tokens=rec["input_tokens"],
+            output_tokens=rec["output_tokens"],
+            cost_usd=round(rec["cost_usd"], 6),
+        )
+
+
 class Neo4jDatabase:
     def __init__(self, uri: str, user: str, password: str, database: str = "neo4j") -> None:
         self.driver: Driver = GraphDatabase.driver(
@@ -223,6 +237,7 @@ class Neo4jUnitOfWork(base.UnitOfWork):
         self.drafts = DraftDAO(self._tx)
         self.facts = FactDAO(self._tx)
         self.users = UserDAO(self._tx)
+        self.model_runs = ModelRunDAO(self._tx)
 
     def commit(self) -> None:
         self._tx.commit()

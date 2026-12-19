@@ -1,19 +1,17 @@
 from __future__ import annotations
 
-from collections.abc import Callable
 from contextlib import asynccontextmanager
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import FastAPI
 
 from app import __version__
+from app.api import inbox, threads
 from app.audit import AuditLog
-from app.auth.routes import current_user
 from app.auth.routes import router as auth_router
 from app.auth.service import AuthService
 from app.auth.session import Signer
 from app.config import Settings, get_settings
-from app.dao.base import NotFound, UnitOfWork
-from app.domain.models import Thread, User
+from app.files import LocalFileStore
 
 
 def build_store(settings: Settings):
@@ -38,6 +36,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.settings = settings
         app.state.signer = Signer(settings.session_key())
         app.state.auth = AuthService(rp_id=settings.host, origin=settings.origin)
+        app.state.files = LocalFileStore(settings.originals_dir)
         yield
         close = getattr(app.state.db, "close", None)
         if close:
@@ -51,33 +50,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         openapi_url="/api/openapi.json" if settings.env == "dev" else None,
     )
 
-    def uow_factory() -> Callable[[], UnitOfWork]:
-        return app.state.db.uow
-
     @app.get("/api/health")
     def health() -> dict:
         return {"status": "ok", "version": __version__, "store": settings.store}
 
     app.include_router(auth_router)
-
-    @app.get("/api/threads", response_model=list[Thread])
-    def list_threads(
-        module: str | None = None,
-        uow=Depends(uow_factory),
-        user: User = Depends(current_user),
-    ) -> list[Thread]:
-        with uow() as u:
-            return u.threads.list(module=module) if module else u.threads.list()
-
-    @app.get("/api/threads/{thread_id}", response_model=Thread)
-    def get_thread(
-        thread_id: str, uow=Depends(uow_factory), user: User = Depends(current_user)
-    ) -> Thread:
-        with uow() as u:
-            try:
-                return u.threads.get(thread_id)
-            except NotFound:
-                raise HTTPException(404, "thread not found") from None
+    app.include_router(inbox.router)
+    app.include_router(threads.router)
 
     return app
 

@@ -4,7 +4,7 @@ also the reference behaviour the Neo4j implementation is checked against."""
 from __future__ import annotations
 
 import copy
-from datetime import date
+from datetime import date, datetime
 from typing import Generic, TypeVar
 
 from app.dao import base
@@ -19,6 +19,7 @@ from app.domain.models import (
     Entity,
     Fact,
     Item,
+    ModelRun,
     Node,
     Reference,
     Thread,
@@ -182,6 +183,19 @@ class FactDAO(_MemoryDAO[Fact], base.FactDAO):
     model = Fact
 
 
+class ModelRunDAO(_MemoryDAO[ModelRun], base.ModelRunDAO):
+    model = ModelRun
+
+    def usage_between(self, start: datetime, end: datetime) -> base.Usage:
+        rows = [r for r in self.list() if start <= r.created_at < end]
+        return base.Usage(
+            runs=len(rows),
+            input_tokens=sum(r.input_tokens for r in rows),
+            output_tokens=sum(r.output_tokens for r in rows),
+            cost_usd=round(sum(r.cost_usd for r in rows), 6),
+        )
+
+
 class MemoryDatabase:
     """Holds committed data. uow() gives a transaction over a private copy."""
 
@@ -206,6 +220,7 @@ class MemoryUnitOfWork(base.UnitOfWork):
         self.drafts = DraftDAO(self._work)
         self.facts = FactDAO(self._work)
         self.users = UserDAO(self._work)
+        self.model_runs = ModelRunDAO(self._work)
 
     def commit(self) -> None:
         self._db.data = copy.deepcopy(self._work)

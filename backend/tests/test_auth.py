@@ -70,7 +70,8 @@ def test_passkey_enrol_then_login(app, client):
     with app.state.db.uow() as u:
         u.threads.create(Thread(title="Triplex taxes 2026", module="taxes"))
         u.commit()
-    assert [t["title"] for t in client.get("/api/threads").json()] == ["Triplex taxes 2026"]
+    titles = [t["thread"]["title"] for t in client.get("/api/threads").json()]
+    assert titles == ["Triplex taxes 2026"]
 
 
 def test_passkey_from_wrong_origin_is_refused(app, client):

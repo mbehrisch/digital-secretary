@@ -21,6 +21,9 @@ class Settings(BaseSettings):
     neo4j_password_file: str | None = "/run/secrets/neo4j_password"  # noqa: S105 (a path)
     neo4j_password: str | None = None  # dev only
     audit_dir: Path = Path("/data/audit")
+    # Originals: a Nextcloud folder mounted into the backend and worker.
+    originals_dir: Path = Path("/data/originals")
+    modules_dir: Path | None = None  # None: <repo>/modules, or /app/modules in the image
 
     # Login
     host: str = "localhost"  # the name in the browser; also the passkey RP ID
