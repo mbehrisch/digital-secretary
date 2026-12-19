@@ -84,6 +84,9 @@ with what was left on purpose.
   `ModelRun` node; the monthly budget pauses reading and drafting.
 - **Inbox** (`backend/app/inbox.py`): Michael accepts (thread, deadlines,
   references, sender) or rejects. Nothing the model proposed is filed without that.
+  A filed letter can move to another thread (`move`); its deadlines go along.
+- **Thread download** (`backend/app/dossier.py`): a .zip of the filed originals
+  and an overview, for Michael to pass on himself.
 - **Drafts** (`backend/app/drafts.py`, `worker/secretary_worker/drafter.py`):
   requested → draft (Claude writes, with notes to check) → approved → exported
   as .eml/.txt. Editing withdraws approval. There is no send path.
@@ -111,8 +114,8 @@ with what was left on purpose.
 |---|---|
 | `backend/` | FastAPI app: `app/auth/` (passkeys, TOTP, sessions), `app/dao/` (interfaces, `memory/`, `neo4j/`), `app/domain/`, `app/cli.py` |
 | `worker/` | Reader, drafter, chat, watched folder and Gmail sources, model interface (Claude and fake) |
-| `frontend/` | React app: login, enrol, Today, Inbox, Threads (with drafts), Calendar, Modules |
-| `modules/` | Topic modules; `taxes/` first |
+| `frontend/` | React app: login, enrol, Today, Inbox, Threads (with drafts, chat, steps), Calendar, Modules, Search, Account |
+| `modules/` | Topic modules: `taxes/`, `company-admin/` |
 | `deploy/` | `docker-compose.yml` (server), `docker-compose.dev.yml` (local Neo4j), Caddyfile, secrets script, backup and restore |
 
 ## Run it locally (laptop)
