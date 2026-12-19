@@ -178,7 +178,16 @@ class Reader:
                 self._record_run(u, item, result.usage, None)
                 u.commit()
                 return current
-            thread_id = current.proposed_thread_id if _is_open(req, current) else sheet.thread_id
+            if _is_open(req, current):
+                thread_id = current.proposed_thread_id
+            else:
+                thread_id = sheet.thread_id
+                match = _thread_by_reference(u, sheet, {t.id for t in req.threads})
+                if match and match[0] != thread_id:
+                    thread_id = match[0]
+                    notes.append(
+                        f"Proposed the existing thread: reference {match[1]} is on a letter there."
+                    )
             entity_id = next((e.id for e in u.entities.list() if e.name == sheet.entity), None)
             stored = sheet.model_dump(mode="json")
             stored["reader"] = {
@@ -292,6 +301,25 @@ def _readable_parts(parts: list[Attachment]) -> list[Attachment]:
         except UnsupportedFile:
             continue
     return out
+
+
+def _thread_by_reference(u, sheet: CoverSheet, open_threads: set[str]) -> tuple[str, str] | None:
+    """An open thread that already holds a letter with one of this letter's
+    references (an assessment or case number), with the matching value. A
+    shared number says more than a similar title. Only a proposal: Michael
+    still accepts it."""
+    for ref in sheet.references:
+        value = " ".join(ref.value.split())
+        if len(value) < 4:  # too short to identify a matter
+            continue
+        for known in u.references.list(value=value):
+            for doc in u.references.documents(known.id):
+                if not doc.item_id:
+                    continue
+                item = u.items.get(doc.item_id)
+                if item.thread_id in open_threads:
+                    return item.thread_id, value
+    return None
 
 
 def _is_open(req: ReadRequest, item: Item) -> bool:

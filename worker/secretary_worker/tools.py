@@ -33,7 +33,8 @@ TOOLS: list[ToolSpec] = [
     ToolSpec(
         "thread_overview",
         "One thread in full: its letters (with Claude's reading of each), deadlines, "
-        "drafts, checklist, Michael's notes, known facts and the references to quote (case numbers and the like).",
+        "drafts, checklist, Michael's notes, known facts and the references to quote "
+        "(case numbers and the like).",
         _schema({"thread_id": {"type": "string"}}),
     ),
     ToolSpec(

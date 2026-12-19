@@ -3,8 +3,22 @@
 from datetime import timedelta
 
 import pytest
-from app.domain.cover_sheet import CoverSheet, DeadlineKind, ExtractedDeadline
-from app.domain.models import Entity, Item, ItemSource, ItemStatus, Thread, ThreadStatus
+from app.domain.cover_sheet import (
+    CoverSheet,
+    DeadlineKind,
+    ExtractedDeadline,
+    ExtractedReference,
+)
+from app.domain.models import (
+    Document,
+    Entity,
+    Item,
+    ItemSource,
+    ItemStatus,
+    Reference,
+    Thread,
+    ThreadStatus,
+)
 from app.intake import Part, ingest
 
 from secretary_worker.fake import FakeModel
@@ -143,6 +157,43 @@ def test_known_thread_and_file_under(db, files, audit, modules):
     first, second = r.read_next(), r.read_next()
     assert first.proposed_thread_id == a.id and first.proposed_thread_title is None
     assert second.proposed_thread_id == b.id  # Michael's choice wins over the model's
+
+
+def test_shared_reference_proposes_the_existing_thread(db, files, audit, modules):
+    with db.uow() as u:
+        vpb = u.threads.create(Thread(title="Triplex VPB 2025", module="taxes"))
+        done = u.threads.create(
+            Thread(title="Old matter", module="taxes", status=ThreadStatus.CLOSED)
+        )
+        for thread, number in ((vpb, "1234.56.789.V.65"), (done, "9999.00.000")):
+            item = u.items.create(
+                Item(
+                    source=ItemSource.UPLOAD,
+                    title="earlier",
+                    status=ItemStatus.ACCEPTED,
+                    thread_id=thread.id,
+                )
+            )
+            doc = u.documents.create(
+                Document(
+                    filename="a.pdf", storage_path=f"/{number}", sha256=number, item_id=item.id
+                )
+            )
+            ref = u.references.create(Reference(kind="assessment-number", value=number))
+            u.references.link_document(ref.id, doc.id)
+        u.commit()
+    add_item(db, files)
+    add_item(db, files, "old.pdf", PDF + b"old")
+    ref = ExtractedReference(kind="assessment-number", value=" 1234.56.789.V.65 ", label="")
+    stale = ExtractedReference(kind="assessment-number", value="9999.00.000", label="")
+    model = Scripted(sheet(references=[ref]), sheet(references=[stale]))
+    r = reader(db, files, audit, modules, model)
+    first, second = r.read_next(), r.read_next()
+    assert first.proposed_thread_id == vpb.id and first.proposed_thread_title is None
+    assert any("1234.56.789.V.65" in n for n in first.cover_sheet["reader"]["notes"])
+    # A closed thread is not proposed; the model's new thread stands.
+    assert second.proposed_thread_id is None
+    assert second.proposed_thread_title == "Triplex VPB 2025"
 
 
 def test_retry_with_backoff_then_fail(db, files, audit, modules):
