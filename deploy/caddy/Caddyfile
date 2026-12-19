@@ -22,6 +22,10 @@
 	}
 
 	handle /api/* {
+		# One upload of a handful of scans; each file is capped at 20 MB in the app.
+		request_body {
+			max_size 200MB
+		}
 		reverse_proxy backend:8000
 	}
 
