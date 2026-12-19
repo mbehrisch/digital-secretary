@@ -143,3 +143,20 @@ test("shows failures and offers to read again", async () => {
   fireEvent.click(within(review).getByRole("button", { name: "Read again" }));
   await waitFor(() => expect(calls.some((c) => c.path === "/api/items/i1/retry")).toBe(true));
 });
+
+test("opens on one letter from a link, in its tab", async () => {
+  const failed = { ...proposed, item: { ...proposed.item, status: "rejected" as const } };
+  mockFetch({
+    ...ctx,
+    "GET /api/items/i1": failed,
+    "GET /api/items?status=proposed,failed": [],
+    "GET /api/items?status=rejected": [failed],
+  });
+  render(<Inbox go={() => {}} open="i1" />);
+  await waitFor(() =>
+    expect(screen.getByRole("tab", { name: "Rejected" }).getAttribute("aria-selected")).toBe(
+      "true",
+    ),
+  );
+  expect(await screen.findByRole("complementary")).toBeTruthy();
+});

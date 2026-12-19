@@ -37,9 +37,26 @@ const DEADLINE_KINDS: DeadlineKind[] = ["payment", "response", "filing", "object
 
 type Ctx = { threads: ThreadSummary[]; entities: Entity[]; modules: Module[] };
 
-export function Inbox({ go }: { go: (path: string) => void }) {
+export function Inbox({ go, open }: { go: (path: string) => void; open?: string }) {
   const [tab, setTab] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
+  // Opened on one letter (from search): show its tab with it selected.
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    api
+      .get<ItemView>(`/api/items/${open}`)
+      .then((v) => {
+        if (!live) return;
+        const i = TABS.findIndex((t) => t.statuses.includes(v.item.status));
+        if (i >= 0) setTab(i);
+        setSelected(v.item.id);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [open]);
   const statuses = TABS[tab].statuses.join(",");
   const items = useLoad(() => api.get<ItemView[]>(`/api/items?status=${statuses}`), [statuses]);
   const reading = useLoad(() => api.get<ItemView[]>("/api/items?status=new,processing"), [], 4000);
@@ -177,7 +194,17 @@ function DropZone({ threads, onUploaded }: { threads: ThreadSummary[]; onUploade
         send(Array.from(e.dataTransfer.files));
       }}
     >
-      <svg aria-hidden="true" width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+      <svg
+        aria-hidden="true"
+        width="36"
+        height="36"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
         <path d="M12 15V4" />
         <path d="M7 9l5-5 5 5" />
         <path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" />
@@ -191,7 +218,8 @@ function DropZone({ threads, onUploaded }: { threads: ThreadSummary[]; onUploade
         {result && (
           <p role="status">
             {result.items.length} added
-            {result.duplicates.length > 0 && `, already in the archive: ${result.duplicates.join(", ")}`}
+            {result.duplicates.length > 0 &&
+              `, already in the archive: ${result.duplicates.join(", ")}`}
             {result.refused.length > 0 && (
               <span className="error"> Not accepted: {result.refused.join("; ")}</span>
             )}
@@ -303,12 +331,18 @@ function Review(props: {
   const { item, documents, cost_usd } = props.view;
   const cs = item.cover_sheet;
   const { threads, entities, modules } = props.ctx;
-  const open = threads.filter((t) => t.thread.status !== "closed" || t.thread.id === item.proposed_thread_id);
+  const open = threads.filter(
+    (t) => t.thread.status !== "closed" || t.thread.id === item.proposed_thread_id,
+  );
   const editable = item.status !== "accepted" && item.status !== "processing";
 
-  const [mode, setMode] = useState<"existing" | "new">(item.proposed_thread_id ? "existing" : "new");
+  const [mode, setMode] = useState<"existing" | "new">(
+    item.proposed_thread_id ? "existing" : "new",
+  );
   const [threadId, setThreadId] = useState(item.proposed_thread_id ?? open[0]?.thread.id ?? "");
-  const [newTitle, setNewTitle] = useState(item.proposed_thread_title ?? cs.new_thread_title ?? item.title);
+  const [newTitle, setNewTitle] = useState(
+    item.proposed_thread_title ?? cs.new_thread_title ?? item.title,
+  );
   const [module, setModule] = useState(item.proposed_module ?? "general");
   const [entityId, setEntityId] = useState(item.proposed_entity_id ?? "");
   const [docType, setDocType] = useState(cs.doc_type ?? "");
@@ -407,7 +441,10 @@ function Review(props: {
           <ul className="plain">
             {cs.amounts!.map((a, i) => (
               <li key={i}>
-                {a.label}: <strong>{a.currency} {a.amount.toLocaleString("nl-NL", { minimumFractionDigits: 2 })}</strong>
+                {a.label}:{" "}
+                <strong>
+                  {a.currency} {a.amount.toLocaleString("nl-NL", { minimumFractionDigits: 2 })}
+                </strong>
               </li>
             ))}
           </ul>
@@ -418,11 +455,17 @@ function Review(props: {
         <legend>Thread</legend>
         <div className="row-wrap">
           <label>
-            <input type="radio" checked={mode === "existing"} onChange={() => setMode("existing")} disabled={!open.length} />{" "}
+            <input
+              type="radio"
+              checked={mode === "existing"}
+              onChange={() => setMode("existing")}
+              disabled={!open.length}
+            />{" "}
             Existing thread
           </label>
           <label>
-            <input type="radio" checked={mode === "new"} onChange={() => setMode("new")} /> New thread
+            <input type="radio" checked={mode === "new"} onChange={() => setMode("new")} /> New
+            thread
           </label>
         </div>
         {mode === "existing" ? (
@@ -498,7 +541,9 @@ function Review(props: {
                   {d.name}
                 </option>
               ))}
-              {docType && !moduleTypes.some((d) => d.id === docType) && <option value={docType}>{docType}</option>}
+              {docType && !moduleTypes.some((d) => d.id === docType) && (
+                <option value={docType}>{docType}</option>
+              )}
             </select>
           </label>
           <label>
@@ -517,17 +562,39 @@ function Review(props: {
       </fieldset>
 
       <fieldset disabled={!editable || busy}>
-        <legend>Deadlines {deadlines.length > 0 && <span className="muted">(go on the calendar)</span>}</legend>
+        <legend>
+          Deadlines {deadlines.length > 0 && <span className="muted">(go on the calendar)</span>}
+        </legend>
         {deadlines.map((d, i) => (
           <div className="line" key={i}>
-            <input aria-label="What" value={d.title} onChange={(e) => setDeadlines(upd(deadlines, i, { title: e.target.value }))} />
-            <input aria-label="Due" type="date" value={d.due} onChange={(e) => setDeadlines(upd(deadlines, i, { due: e.target.value }))} />
-            <select aria-label="Kind" value={d.kind} onChange={(e) => setDeadlines(upd(deadlines, i, { kind: e.target.value as DeadlineKind }))}>
+            <input
+              aria-label="What"
+              value={d.title}
+              onChange={(e) => setDeadlines(upd(deadlines, i, { title: e.target.value }))}
+            />
+            <input
+              aria-label="Due"
+              type="date"
+              value={d.due}
+              onChange={(e) => setDeadlines(upd(deadlines, i, { due: e.target.value }))}
+            />
+            <select
+              aria-label="Kind"
+              value={d.kind}
+              onChange={(e) =>
+                setDeadlines(upd(deadlines, i, { kind: e.target.value as DeadlineKind }))
+              }
+            >
               {DEADLINE_KINDS.map((k) => (
                 <option key={k}>{k}</option>
               ))}
             </select>
-            <button type="button" className="icon" aria-label={`Remove deadline ${d.title}`} onClick={() => setDeadlines(deadlines.filter((_, j) => j !== i))}>
+            <button
+              type="button"
+              className="icon"
+              aria-label={`Remove deadline ${d.title}`}
+              onClick={() => setDeadlines(deadlines.filter((_, j) => j !== i))}
+            >
               ×
             </button>
             {cs.deadlines?.[i]?.source_quote && cs.deadlines[i].title === d.title && (
@@ -535,7 +602,11 @@ function Review(props: {
             )}
           </div>
         ))}
-        <button type="button" className="link" onClick={() => setDeadlines([...deadlines, { title: "", due: "", kind: "other" }])}>
+        <button
+          type="button"
+          className="link"
+          onClick={() => setDeadlines([...deadlines, { title: "", due: "", kind: "other" }])}
+        >
           + Add deadline
         </button>
       </fieldset>
@@ -544,19 +615,40 @@ function Review(props: {
         <legend>References</legend>
         {refs.map((r, i) => (
           <div className="line" key={i}>
-            <select aria-label="Kind" value={r.kind} onChange={(e) => setRefs(upd(refs, i, { kind: e.target.value }))}>
+            <select
+              aria-label="Kind"
+              value={r.kind}
+              onChange={(e) => setRefs(upd(refs, i, { kind: e.target.value }))}
+            >
               {REFERENCE_KINDS.map((k) => (
                 <option key={k}>{k}</option>
               ))}
             </select>
-            <input aria-label="Value" value={r.value} onChange={(e) => setRefs(upd(refs, i, { value: e.target.value }))} />
-            <input aria-label="Meaning" value={r.label} onChange={(e) => setRefs(upd(refs, i, { label: e.target.value }))} />
-            <button type="button" className="icon" aria-label={`Remove reference ${r.value}`} onClick={() => setRefs(refs.filter((_, j) => j !== i))}>
+            <input
+              aria-label="Value"
+              value={r.value}
+              onChange={(e) => setRefs(upd(refs, i, { value: e.target.value }))}
+            />
+            <input
+              aria-label="Meaning"
+              value={r.label}
+              onChange={(e) => setRefs(upd(refs, i, { label: e.target.value }))}
+            />
+            <button
+              type="button"
+              className="icon"
+              aria-label={`Remove reference ${r.value}`}
+              onClick={() => setRefs(refs.filter((_, j) => j !== i))}
+            >
               ×
             </button>
           </div>
         ))}
-        <button type="button" className="link" onClick={() => setRefs([...refs, { kind: "case-number", value: "", label: "" }])}>
+        <button
+          type="button"
+          className="link"
+          onClick={() => setRefs([...refs, { kind: "case-number", value: "", label: "" }])}
+        >
           + Add reference
         </button>
       </fieldset>
@@ -564,17 +656,29 @@ function Review(props: {
       {error && <p className="error">{error}</p>}
       <div className="row-wrap actions">
         {editable && (
-          <button className="btn pri" onClick={accept} disabled={busy || (mode === "new" ? !newTitle.trim() : !threadId)}>
+          <button
+            className="btn pri"
+            onClick={accept}
+            disabled={busy || (mode === "new" ? !newTitle.trim() : !threadId)}
+          >
             Accept and file
           </button>
         )}
         {item.status !== "accepted" && item.status !== "rejected" && (
-          <button className="btn" onClick={() => act(() => api.post<ItemView>(`/api/items/${item.id}/reject`))} disabled={busy}>
+          <button
+            className="btn"
+            onClick={() => act(() => api.post<ItemView>(`/api/items/${item.id}/reject`))}
+            disabled={busy}
+          >
             Reject
           </button>
         )}
         {(item.status === "failed" || item.status === "rejected" || item.status === "proposed") && (
-          <button className="btn" onClick={() => act(() => api.post<ItemView>(`/api/items/${item.id}/retry`))} disabled={busy}>
+          <button
+            className="btn"
+            onClick={() => act(() => api.post<ItemView>(`/api/items/${item.id}/retry`))}
+            disabled={busy}
+          >
             Read again
           </button>
         )}

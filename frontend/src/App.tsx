@@ -72,7 +72,7 @@ function Shell({ me, onLogout }: { me: Me; onLogout: () => void }) {
       <main className="main">
         {searching && <Search q={searching} go={go} />}
         {account && <Account me={me} onLoggedOut={onLogout} />}
-        {screen === "Inbox" && <Inbox go={go} />}
+        {screen === "Inbox" && <Inbox go={go} open={route[1]} />}
         {screen === "Threads" &&
           (route[1] ? <ThreadView id={route[1]} go={go} /> : <Threads go={go} />)}
         {screen === "Modules" && <Modules />}

@@ -75,7 +75,9 @@ export function Search({ q, go }: { q: string; go: (path: string) => void }) {
                   <li key={l.item_id} className="hit">
                     <button
                       className="link strong"
-                      onClick={() => go(l.thread_id ? `threads/${l.thread_id}` : "inbox")}
+                      onClick={() =>
+                        go(l.thread_id ? `threads/${l.thread_id}` : `inbox/${l.item_id}`)
+                      }
                     >
                       {l.title}
                     </button>
