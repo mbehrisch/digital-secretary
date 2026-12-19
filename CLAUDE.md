@@ -63,7 +63,7 @@ Milestones, each closed by a check Michael signs off:
 - **Now:** M2 gate run with real letters on Michael's laptop; M1, M3 and M4 sign-off.
 - **Next:** the four-week parallel run (M5). Built for it: reading score,
   budget with an 80% warning, last-backup check on Today, error references,
-  runbook. Left: a dependency scan and the security review with Michael.
+  runbook, a weekly dependency audit in CI. Left: the security review with Michael.
 - **Future:** invoicing, simple CRM, budget and projections, company admin
   modules; more users and roles; chat tools that propose changes (a deadline,
   a fact) for Michael to confirm.

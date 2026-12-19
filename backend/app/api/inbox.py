@@ -126,7 +126,7 @@ def accept(
         item_id,
         "item.accept",
         req=body,
-        module_ids={m.id for m in mods},
+        modules=mods,
     )
 
 

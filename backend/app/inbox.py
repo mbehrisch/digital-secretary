@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field, model_validator
 from app.dao.base import NotFound, UnitOfWork
 from app.domain.cover_sheet import DeadlineKind, ReferenceKind
 from app.domain.models import (
+    ChecklistItem,
     Contact,
     Deadline,
     Item,
@@ -23,7 +24,7 @@ from app.domain.models import (
     Thread,
     ThreadStatus,
 )
-from app.modules import GENERAL
+from app.modules import GENERAL, Module, thread_template
 
 
 class InboxError(ValueError):
@@ -49,6 +50,7 @@ class AcceptRequest(BaseModel):
     new_thread_title: str | None = Field(default=None, max_length=200)
     module: str = GENERAL  # for a new thread
     entity_id: str | None = None  # for a new thread
+    template: str | None = None  # for a new thread: a module thread template
     deadlines: list[AcceptedDeadline] = Field(default_factory=list)
     references: list[AcceptedReference] = Field(default_factory=list)
     sender_name: str | None = None
@@ -63,7 +65,7 @@ class AcceptRequest(BaseModel):
         return self
 
 
-def accept(uow: UnitOfWork, item_id: str, req: AcceptRequest, module_ids: set[str]) -> Item:
+def accept(uow: UnitOfWork, item_id: str, req: AcceptRequest, modules: tuple[Module, ...]) -> Item:
     item = uow.items.get(item_id)
     if item.status not in (ItemStatus.PROPOSED, ItemStatus.FAILED, ItemStatus.NEW):
         raise InboxError(f"item is {item.status.value}")
@@ -74,8 +76,14 @@ def accept(uow: UnitOfWork, item_id: str, req: AcceptRequest, module_ids: set[st
         if thread.status is ThreadStatus.CLOSED:
             thread = uow.threads.update(thread.model_copy(update={"status": ThreadStatus.OPEN}))
     else:
-        if req.module not in module_ids:
+        if req.module not in {m.id for m in modules}:
             raise InboxError(f"unknown module {req.module}")
+        checklist: list[ChecklistItem] = []
+        if req.template:
+            tpl = thread_template(modules, req.template)
+            if tpl is None or not tpl.id.startswith(req.module + "."):
+                raise InboxError(f"no template {req.template} in module {req.module}")
+            checklist = [ChecklistItem(text=x) for x in tpl.checklist]
         if req.entity_id:
             uow.entities.get(req.entity_id)
         thread = uow.threads.create(
@@ -83,6 +91,8 @@ def accept(uow: UnitOfWork, item_id: str, req: AcceptRequest, module_ids: set[st
                 title=(req.new_thread_title or "").strip(),
                 module=req.module,
                 entity_id=req.entity_id,
+                template=req.template,
+                checklist=checklist,
             )
         )
 

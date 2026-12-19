@@ -312,6 +312,13 @@ function Review(props: {
   const [module, setModule] = useState(item.proposed_module ?? "general");
   const [entityId, setEntityId] = useState(item.proposed_entity_id ?? "");
   const [docType, setDocType] = useState(cs.doc_type ?? "");
+  // A template whose letters look like this one is chosen for a new thread.
+  const [template, setTemplate] = useState(
+    () =>
+      modules
+        .find((m) => m.id === (item.proposed_module ?? "general"))
+        ?.thread_templates?.find((t) => cs.doc_type && t.doc_types.includes(cs.doc_type))?.id ?? "",
+  );
   const [docDate, setDocDate] = useState(cs.doc_date ?? "");
   const [senderOrg, setSenderOrg] = useState(cs.sender_organisation ?? "");
   const [senderName, setSenderName] = useState(cs.sender_name ?? "");
@@ -324,6 +331,10 @@ function Review(props: {
 
   const moduleTypes = useMemo(
     () => modules.find((m) => m.id === module)?.doc_types ?? [],
+    [modules, module],
+  );
+  const templates = useMemo(
+    () => modules.find((m) => m.id === module)?.thread_templates ?? [],
     [modules, module],
   );
 
@@ -349,7 +360,13 @@ function Review(props: {
       doc_date: docDate || null,
     };
     if (mode === "existing") body.thread_id = threadId;
-    else Object.assign(body, { new_thread_title: newTitle, module, entity_id: entityId || null });
+    else
+      Object.assign(body, {
+        new_thread_title: newTitle,
+        module,
+        entity_id: entityId || null,
+        template: template || null,
+      });
     return act(() => api.post<ItemView>(`/api/items/${item.id}/accept`, body));
   };
 
@@ -427,7 +444,13 @@ function Review(props: {
             </label>
             <label>
               Module
-              <select value={module} onChange={(e) => setModule(e.target.value)}>
+              <select
+                value={module}
+                onChange={(e) => {
+                  setModule(e.target.value);
+                  setTemplate("");
+                }}
+              >
                 {modules.map((m) => (
                   <option key={m.id} value={m.id}>
                     {m.name}
@@ -446,6 +469,19 @@ function Review(props: {
                 ))}
               </select>
             </label>
+            {templates.length > 0 && (
+              <label className="span2">
+                Template
+                <select value={template} onChange={(e) => setTemplate(e.target.value)}>
+                  <option value="">None</option>
+                  {templates.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name} ({t.checklist.length} steps)
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
           </div>
         )}
       </fieldset>

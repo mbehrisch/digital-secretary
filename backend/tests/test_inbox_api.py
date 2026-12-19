@@ -198,3 +198,24 @@ def test_accepting_records_what_was_corrected(client):
     assert stats["received"] == 3 and stats["accepted"] == 2
     assert stats["accepted_unchanged"] == 1 and stats["rejected"] == 1
     assert stats["corrections"] == {"doc_type": 1, "deadlines": 1}
+
+
+def test_accept_into_a_new_thread_from_a_template(client):
+    item_id = _proposed(client, "bezwaar.pdf")
+    r = client.post(
+        f"/api/items/{item_id}/accept",
+        json={
+            "new_thread_title": "Objection VPB 2025",
+            "module": "taxes",
+            "template": "taxes.objection",
+        },
+    )
+    assert r.status_code == 200, r.text
+    t = client.get(f"/api/threads/{r.json()['item']['thread_id']}").json()["thread"]
+    assert t["template"] == "taxes.objection" and len(t["checklist"]) == 5
+    other = _proposed(client, "other.pdf")
+    bad = client.post(
+        f"/api/items/{other}/accept",
+        json={"new_thread_title": "X", "module": "general", "template": "taxes.objection"},
+    )
+    assert bad.status_code in (409, 422)
