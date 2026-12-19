@@ -252,3 +252,16 @@ export const exportUrl = (draftId: string, format: "eml" | "txt") =>
 
 export const originalUrl = (documentId: string, download = false) =>
   `/api/documents/${documentId}/original${download ? "?download=true" : ""}`;
+
+export type LetterHit = {
+  item_id: string;
+  title: string;
+  received_at: string;
+  status: ItemStatus;
+  sender: string | null;
+  summary: string | null;
+  thread_id: string | null;
+  thread_title: string | null;
+};
+export type ThreadHit = { id: string; title: string; module: string | null; status: ThreadStatus };
+export type SearchResult = { letters: LetterHit[]; threads: ThreadHit[]; more: boolean };

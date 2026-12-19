@@ -12,7 +12,8 @@ import json
 from datetime import date
 
 from app.dao.base import NotFound
-from app.domain.models import DeadlineStatus, Item, ItemStatus, ThreadStatus
+from app.domain.models import DeadlineStatus, Item, ThreadStatus
+from app.search import SearchTooShort, search
 
 from secretary_worker.model import ToolError, ToolSpec
 
@@ -177,27 +178,17 @@ class ChatTools:
         ][: MAX_RESULTS * 2]
 
     def _search(self, text: str) -> dict:
-        needle = " ".join(text.split()).casefold()
-        if len(needle) < 2:
-            raise ToolError("search for at least two characters")
-
-        def hit(*values: object) -> bool:
-            return any(needle in str(v).casefold() for v in values if v)
-
-        letters = []
-        for i in self.u.items.list():
-            if i.status is ItemStatus.REJECTED:
-                continue
-            cs = i.cover_sheet or {}
-            refs = [r.get("value") for r in cs.get("references", [])]
-            if hit(i.title, i.sender, cs.get("summary"), cs.get("sender_organisation"), *refs):
-                letters.append(_letter(i))
-        threads = [
-            {"id": t.id, "title": t.title, "status": t.status.value}
-            for t in self.u.threads.list()
-            if hit(t.title, t.summary)
-        ]
-        return {"letters": letters[:MAX_RESULTS], "threads": threads[:MAX_RESULTS]}
+        try:
+            found = search(self.u, text, limit=MAX_RESULTS)
+        except SearchTooShort as e:
+            raise ToolError(str(e)) from e
+        return {
+            "letters": [_letter(i) for i in found.letters],
+            "threads": [
+                {"id": t.id, "title": t.title, "status": t.status.value} for t in found.threads
+            ],
+            "more": found.more,
+        }
 
     def _read_letter(self, item_id: str) -> dict:
         try:

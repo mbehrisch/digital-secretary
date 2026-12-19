@@ -3,6 +3,7 @@ import { Enrol, Login } from "./Login";
 import { Calendar } from "./screens/Calendar";
 import { Inbox } from "./screens/Inbox";
 import { Modules } from "./screens/Modules";
+import { Search, SearchBox } from "./screens/Search";
 import { ThreadView, Threads } from "./screens/Threads";
 import { Today } from "./screens/Today";
 import { useRoute } from "./util";
@@ -31,8 +32,10 @@ export function App() {
 
 function Shell({ me, onLogout }: { me: Me; onLogout: () => void }) {
   const [route, go] = useRoute();
-  const screen: Screen =
-    SCREENS.find((s) => s.toLowerCase() === (route[0] ?? "").toLowerCase()) ?? "Today";
+  const searching = route[0] === "search" && route[1] ? decodeURIComponent(route[1]) : null;
+  const screen: Screen | null = searching
+    ? null
+    : (SCREENS.find((s) => s.toLowerCase() === (route[0] ?? "").toLowerCase()) ?? "Today");
 
   return (
     <div className="shell">
@@ -43,6 +46,7 @@ function Shell({ me, onLogout }: { me: Me; onLogout: () => void }) {
           </span>
           Secretary
         </div>
+        <SearchBox key={searching ?? ""} go={go} initial={searching ?? ""} />
         {SCREENS.map((s) => (
           <button
             key={s}
@@ -61,6 +65,7 @@ function Shell({ me, onLogout }: { me: Me; onLogout: () => void }) {
         </div>
       </nav>
       <main className="main">
+        {searching && <Search q={searching} go={go} />}
         {screen === "Inbox" && <Inbox go={go} />}
         {screen === "Threads" &&
           (route[1] ? <ThreadView id={route[1]} go={go} /> : <Threads go={go} />)}

@@ -167,3 +167,8 @@ label.check { flex-direction: row; align-items: center; gap: 6px; }
 .chat-form textarea { flex: 1; }
 .card.warn-card { background: var(--warn-soft); color: var(--warn); border-color: #f0d2b6; }
 .ref code { user-select: all; overflow-wrap: anywhere; }
+.nav-search { padding: 0 4px 12px; }
+.nav-search input { width: 100%; box-sizing: border-box; }
+.hit + .hit { margin-top: 12px; }
+.hit p { margin: 4px 0 0; }
+@media (max-width: 760px) { .nav-search { order: 10; flex-basis: 100%; } }
