@@ -33,6 +33,11 @@ def constraints() -> list[str]:
         "CREATE INDEX item_status IF NOT EXISTS FOR (n:Item) ON (n.status)",
         "CREATE INDEX item_external IF NOT EXISTS FOR (n:Item) ON (n.source, n.external_id)",
         "CREATE INDEX model_run_created IF NOT EXISTS FOR (n:ModelRun) ON (n.created_at)",
+        # One deadline per rule, entity and period, even if the API and the worker
+        # apply the rules at the same moment: the second transaction fails and the
+        # next run finds the deadline there.
+        "CREATE CONSTRAINT deadline_rule_key IF NOT EXISTS "
+        "FOR (n:Deadline) REQUIRE n.rule_key IS UNIQUE",
     ]
 
 

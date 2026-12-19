@@ -49,3 +49,31 @@ Left on purpose:
   hashed, and only over the VPN. Rotating the token cuts off old subscribers.
 - Drafts are not retried automatically. A refusal or an outage costs one call,
   not a loop.
+
+## 2026-12-19 18:40 UTC: review 3 (M4 modules, rules and the worker loop)
+
+Checked: the module contract (what a manifest may say, how it is validated),
+calendar rules (period arithmetic, idempotence, cancelled deadlines, persons
+versus companies), concurrency between the API and the worker, the worker's
+job timer. CI had one red worker run, which led to the timer finding.
+
+Changed:
+- The worker's interval timer started at 0 on the monotonic clock, which
+  counts from boot. On a fresh machine or CI runner, a job with an interval
+  longer than the uptime (the 6-hour rules job, the folder poll) did not run
+  at first. It now runs on the first tick. This was the flaky CI failure.
+- Rules can be applied by the API (when Michael switches one on) and by the
+  worker at the same moment. Neo4j now has a uniqueness constraint on
+  `Deadline.rule_key`, so a race fails one transaction instead of making a
+  duplicate; the next run finds the deadline there.
+- Manifest ids are checked per kind (doc types, rules, templates), and a
+  template may only name doc types its module has.
+
+Left on purpose:
+- Rule due dates are not moved off weekends or holidays. Earlier is the safe
+  side, and the Dutch extension rule (Algemene termijnenwet) is for Michael to
+  rely on, not the app.
+- Switching a rule off keeps the deadlines it already made, so nothing
+  disappears from the calendar by surprise; cancel them there.
+- The taxes rules hold the standard due dates without an extension. Michael
+  checks them as part of the M4 sign-off.

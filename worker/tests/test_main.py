@@ -54,3 +54,14 @@ def test_worker_makes_deadlines_from_rules(tmp_path):
         rows = u.deadlines.list()
     assert rows and len({d.rule_key for d in rows}) == len(rows)
     assert all(d.title.startswith("VAT return") for d in rows)
+
+
+def test_every_runs_at_once_even_right_after_boot(monkeypatch):
+    import secretary_worker.main as m
+
+    monkeypatch.setattr(m.time, "monotonic", lambda: 5.0)  # five seconds after boot
+    runs = []
+    e = Every(3600, lambda: runs.append(1), "test")
+    e()
+    e()
+    assert runs == [1]

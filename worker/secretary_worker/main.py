@@ -46,10 +46,12 @@ class Every:
 
     def __init__(self, seconds: float, job: Callable[[], object], name: str) -> None:
         self.seconds, self.job, self.name = seconds, job, name
-        self.last = 0.0
+        # None, not 0: monotonic time starts near zero at boot, so "0" would
+        # hold back the first run on a freshly started machine or container.
+        self.last: float | None = None
 
     def __call__(self) -> None:
-        if time.monotonic() - self.last < self.seconds:
+        if self.last is not None and time.monotonic() - self.last < self.seconds:
             return
         self.last = time.monotonic()
         try:
