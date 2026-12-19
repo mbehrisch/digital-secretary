@@ -178,3 +178,4 @@ label.check { flex-direction: row; align-items: center; gap: 6px; }
 .step { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
 .title-row button { font-size: 13px; font-weight: 400; vertical-align: middle; }
 #h-notes + textarea { width: 100%; box-sizing: border-box; }
+.card form.row-wrap { margin-top: 10px; }
