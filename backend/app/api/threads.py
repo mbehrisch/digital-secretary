@@ -59,7 +59,7 @@ class StepIn(BaseModel):
 class ThreadPatch(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=200)
     status: ThreadStatus | None = None
-    summary: str | None = None
+    summary: str | None = Field(default=None, max_length=5000)  # Michael's notes
     entity_id: str | None = None
     checklist: list[StepIn] | None = Field(default=None, max_length=50)
 

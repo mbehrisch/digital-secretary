@@ -115,3 +115,33 @@ test("adds and removes steps", async () => {
   });
   expect(remove).toEqual({ checklist: [{ text: "Call the adviser", done: false }] });
 });
+
+test("saves notes and renames the thread", async () => {
+  const calls = mockFetch({
+    "GET /api/threads/t1": {
+      thread: { ...thread, summary: "" },
+      items: [],
+      documents: [],
+      deadlines: [],
+      drafts: [],
+      facts: [],
+      contacts: [],
+      references: [],
+    },
+    "GET /api/threads/t1/chat": [],
+    "PATCH /api/threads/t1": (body: unknown) => ({ ...thread, ...(body as object) }),
+  });
+  render(<ThreadView id="t1" go={() => {}} />);
+  fireEvent.change(await screen.findByRole("textbox", { name: "Notes" }), {
+    target: { value: "Adviser says: object." },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Save notes" }));
+  fireEvent.click(screen.getByRole("button", { name: "Rename" }));
+  fireEvent.change(screen.getByLabelText("Thread title"), { target: { value: "VPB 2025" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await vi.waitFor(() => expect(calls.filter((c) => c.method === "PATCH")).toHaveLength(2));
+  expect(calls.filter((c) => c.method === "PATCH").map((c) => c.body)).toEqual([
+    { summary: "Adviser says: object." },
+    { title: "VPB 2025" },
+  ]);
+});

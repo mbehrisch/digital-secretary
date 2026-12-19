@@ -33,7 +33,7 @@ TOOLS: list[ToolSpec] = [
     ToolSpec(
         "thread_overview",
         "One thread in full: its letters (with Claude's reading of each), deadlines, "
-        "drafts, checklist, known facts and the references to quote (case numbers and the like).",
+        "drafts, checklist, Michael's notes, known facts and the references to quote (case numbers and the like).",
         _schema({"thread_id": {"type": "string"}}),
     ),
     ToolSpec(
@@ -112,6 +112,7 @@ class ChatTools:
         return {
             "thread": {"id": t.id, "title": t.title, "module": t.module, "for": entity},
             "status": t.status.value,
+            "notes": t.summary,  # Michael's own notes on the matter
             "checklist": [{"step": c.text, "done": c.done} for c in t.checklist],
             "letters": [_letter(i) for i in items],
             "deadlines": [

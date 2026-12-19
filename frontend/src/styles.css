@@ -176,3 +176,5 @@ label.check { flex-direction: row; align-items: center; gap: 6px; }
 .table td.right { text-align: right; }
 .filters { margin: 12px 0; }
 .step { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.title-row button { font-size: 13px; font-weight: 400; vertical-align: middle; }
+#h-notes + textarea { width: 100%; box-sizing: border-box; }

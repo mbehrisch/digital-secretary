@@ -297,7 +297,7 @@ export function ThreadView({ id, go }: { id: string; go: (path: string) => void 
       </p>
       <header className="page-head">
         <div>
-          <h1>{thread.title}</h1>
+          <Title key={thread.id} value={thread.title} onSave={(title) => save({ title })} />
           <p className="muted">
             <span
               className="dot"
@@ -352,6 +352,7 @@ export function ThreadView({ id, go }: { id: string; go: (path: string) => void 
         </div>
         <aside className="stack side">
           <ChatPanel threadId={thread.id} />
+          <Notes key={thread.id} value={thread.summary} onSave={(summary) => save({ summary })} />
           <Steps steps={thread.checklist} onChange={(checklist) => save({ checklist })} />
           <section className="card" aria-labelledby="h-deadlines">
             <h2 id="h-deadlines">Deadlines</h2>
@@ -568,6 +569,82 @@ function Steps({
           Add
         </button>
       </form>
+    </section>
+  );
+}
+
+/** The thread's title, renamed in place. */
+function Title({ value, onSave }: { value: string; onSave: (title: string) => void }) {
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState(value);
+  if (!editing)
+    return (
+      <h1 className="title-row">
+        {value}{" "}
+        <button className="link small" onClick={() => setEditing(true)}>
+          Rename
+        </button>
+      </h1>
+    );
+  return (
+    <form
+      className="row-wrap"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const t = text.trim();
+        if (t && t !== value) onSave(t);
+        setEditing(false);
+      }}
+    >
+      <input
+        aria-label="Thread title"
+        value={text}
+        maxLength={200}
+        autoFocus
+        onChange={(e) => setText(e.target.value)}
+      />
+      <button type="submit" className="btn pri" disabled={!text.trim()}>
+        Save
+      </button>
+      <button
+        type="button"
+        className="link"
+        onClick={() => {
+          setText(value);
+          setEditing(false);
+        }}
+      >
+        Cancel
+      </button>
+    </form>
+  );
+}
+
+/** Michael's own notes on the matter. Search and the chat read them too. */
+function Notes({ value, onSave }: { value: string; onSave: (notes: string) => void }) {
+  const [text, setText] = useState(value);
+  const changed = text !== value;
+  return (
+    <section className="card" aria-labelledby="h-notes">
+      <h2 id="h-notes">Notes</h2>
+      <textarea
+        aria-label="Notes"
+        rows={3}
+        placeholder="What this matter is about, what was agreed on the phone…"
+        value={text}
+        maxLength={5000}
+        onChange={(e) => setText(e.target.value)}
+      />
+      {changed && (
+        <div className="row-wrap">
+          <button className="btn pri" onClick={() => onSave(text)}>
+            Save notes
+          </button>
+          <button className="link" onClick={() => setText(value)}>
+            Undo
+          </button>
+        </div>
+      )}
     </section>
   );
 }
