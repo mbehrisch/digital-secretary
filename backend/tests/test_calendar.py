@@ -81,6 +81,7 @@ def test_today(client):
     assert [d["draft"]["subject"] for d in body["approvals"]] == ["Bezwaar"]
     assert body["approvals"][0]["thread_title"] and body["to_export"] == []
     assert body["inbox"] == {"to_check": 0, "being_read": 0, "failed": 0}
+    assert body["monthly_budget_usd"] == 50.0
 
 
 def test_ics_lines_are_folded_without_breaking_characters():

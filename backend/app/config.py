@@ -28,6 +28,9 @@ class Settings(BaseSettings):
     # Originals: a Nextcloud folder mounted into the backend and worker.
     originals_dir: Path = Path("/data/originals")
     modules_dir: Path | None = None  # None: <repo>/modules, or /app/modules in the image
+    # Claude spending per calendar month: the worker pauses reading and drafting
+    # when reached, the Today screen shows it. None: no limit.
+    monthly_budget_usd: float | None = 50.0
 
     # Login
     host: str = "localhost"  # the name in the browser; also the passkey RP ID

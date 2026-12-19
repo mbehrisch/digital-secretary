@@ -33,6 +33,7 @@ services:
       SECRETARY_HOST: ${SECRETARY_HOST}
       SECRETARY_SESSION_SECRET_FILE: /run/secrets/session_secret
       SECRETARY_ORIGINALS_DIR: /data/originals
+      SECRETARY_MONTHLY_BUDGET_USD: ${SECRETARY_MONTHLY_BUDGET_USD:-50}  # shown on Today
     secrets: [neo4j_password, session_secret]
     group_add: ["${NEXTCLOUD_GID:-33}"]  # Nextcloud's group owns the Secretary folder
     volumes:

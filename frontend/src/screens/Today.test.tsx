@@ -22,6 +22,7 @@ test("shows what needs attention and how well Claude read", async () => {
       approvals: [],
       to_export: [],
       month_cost_usd: 1.5,
+      monthly_budget_usd: 50,
     },
     "GET /api/stats/reading?days=30": {
       received: 20,

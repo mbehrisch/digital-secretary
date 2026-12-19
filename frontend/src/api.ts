@@ -132,6 +132,7 @@ export type Today = {
   approvals: DraftLine[];
   to_export: DraftLine[];
   month_cost_usd: number;
+  monthly_budget_usd: number | null;
 };
 
 export type ReadingStats = {

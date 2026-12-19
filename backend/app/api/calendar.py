@@ -137,6 +137,7 @@ class Today(BaseModel):
     approvals: list[DraftLine]  # written, waiting for Michael to check and approve
     to_export: list[DraftLine]  # approved, not yet exported for sending
     month_cost_usd: float
+    monthly_budget_usd: float | None  # the worker pauses reading and drafting at this
 
 
 @router.get("/today", response_model=Today)
@@ -165,4 +166,5 @@ def today(request: Request, u: UnitOfWork = Depends(uow)) -> Today:
         approvals=lines(DraftStatus.DRAFT),
         to_export=lines(DraftStatus.APPROVED),
         month_cost_usd=u.model_runs.usage_between(month_start, next_month).cost_usd,
+        monthly_budget_usd=request.app.state.settings.monthly_budget_usd,
     )

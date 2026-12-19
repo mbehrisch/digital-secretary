@@ -17,7 +17,9 @@ export function Today({ go }: { go: (path: string) => void }) {
   const t = useLoad(() => api.get<TodayData>("/api/today"), [], 60_000);
   if (t.error) return <p className="error">{t.error}</p>;
   if (!t.data) return null;
-  const { overdue, due_soon, inbox, approvals, to_export, month_cost_usd } = t.data;
+  const { overdue, due_soon, inbox, approvals, to_export, month_cost_usd, monthly_budget_usd } =
+    t.data;
+  const paused = monthly_budget_usd !== null && month_cost_usd >= monthly_budget_usd;
   const nothing =
     overdue.length + due_soon.length + approvals.length + to_export.length + inbox.to_check === 0;
 
@@ -30,8 +32,15 @@ export function Today({ go }: { go: (path: string) => void }) {
         </div>
         <p className="muted small" title="What Claude cost this month">
           Claude this month: ${month_cost_usd.toFixed(2)}
+          {monthly_budget_usd !== null && ` of $${monthly_budget_usd.toFixed(0)}`}
         </p>
       </header>
+      {paused && (
+        <p className="card late" role="alert">
+          The monthly budget for Claude is used up. Reading and drafting are paused until the 1st,
+          unless the budget is raised on the server (SECRETARY_MONTHLY_BUDGET_USD).
+        </p>
+      )}
       {nothing && <p className="card">Nothing needs you today.</p>}
 
       <div className="today">

@@ -13,7 +13,6 @@ class WorkerSettings(Settings):
     claude_model: str = "claude-opus-5-5"
     claude_effort: str = "high"
     anthropic_api_key_file: str | None = "/run/secrets/anthropic_api_key"
-    monthly_budget_usd: float | None = 50.0  # reading pauses when reached; None: no limit
     max_attempts: int = 3
     poll_seconds: float = 5.0
 
